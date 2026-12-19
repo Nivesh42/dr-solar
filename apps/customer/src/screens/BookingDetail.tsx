@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, Switch, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatINR, formatDate, SLOT_LABEL, STATUS_LABELS, type BookingStatus } from '@shared';
+import { AfterServiceOffer } from '../PartnerConsent';
 import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickAndUpload, Loading, Divider, C } from '../kit';
 
 export default function BookingDetail() {
@@ -144,6 +145,8 @@ export default function BookingDetail() {
           {b.status === 'completed' && !b.issues?.length && <Btn small kind="ghost" title="Report a problem" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setIssueOpen(true)} />}
         </Card>
       )}
+      {/* Asked once, after a happy visit (rated, no complaint) */}
+      {b.status === 'completed' && !!b.rating && !b.issues?.length && <AfterServiceOffer partner={cat.data?.partner} />}
 
       {(b.before_photos.length > 0 || b.after_photos.length > 0) && (
         <Card>

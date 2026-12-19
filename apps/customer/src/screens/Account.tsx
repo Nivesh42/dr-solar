@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Alert, Linking, Platform, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, apiHost } from '../kit';
+import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, apiHost } from '../kit';
+import { usePartnerConsent } from '../PartnerConsent';
 
 export default function Account() {
   const nav = useNavigation<any>();
@@ -17,6 +18,19 @@ export default function Account() {
   }, [user?.name, user?.email]);
 
   const [deleting, setDeleting] = useState(false);
+  const partner = cat.data?.partner;
+  const consent = usePartnerConsent();
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const toggleSharing = async (on: boolean) => {
+    setSharingBusy(true);
+    try {
+      await consent.save(on, 'account');
+    } catch (e: any) {
+      Alert.alert('Could not save', e?.message || 'Please try again.');
+    } finally {
+      setSharingBusy(false);
+    }
+  };
 
   const deleteNow = async () => {
     setDeleting(true);
@@ -70,6 +84,17 @@ export default function Account() {
             }
           />
         </Card>
+        {(partner || consent.sharing) && (
+          <Card>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <T.p style={{ fontWeight: '700' }}>Share with {partner?.name || 'our partner'}</T.p>
+                <T.muted>{partner?.text || 'Your details are shared with our partner.'}</T.muted>
+              </View>
+              <Switch value={consent.sharing} disabled={sharingBusy} onValueChange={toggleSharing} />
+            </Row>
+          </Card>
+        )}
         <Card onPress={() => nav.navigate('Notifications')}>
           <T.p>🔔 Notifications ›</T.p>
         </Card>

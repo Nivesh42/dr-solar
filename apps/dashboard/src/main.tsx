@@ -18,6 +18,7 @@ import Payments from './pages/Payments';
 import Issues from './pages/Issues';
 import Outbox from './pages/Outbox';
 import Settings from './pages/Settings';
+import PartnerData from './pages/PartnerData';
 
 function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('');
@@ -89,6 +90,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         <L to="/workers" icon="👷">Technicians</L>
         <L to="/amc" icon="🔁">AMC subscriptions</L>
         <L to="/payments" icon="💰">Payments</L>
+        <L to="/partner" icon="🤝">Partner data</L>
         <div className="sec">Setup</div>
         <L to="/services" icon="🧽">Services & stages</L>
         <L to="/plans" icon="📦">AMC plans</L>
@@ -123,6 +125,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           <Route path="/plans" element={<Plans />} />
           <Route path="/zones" element={<Zones />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/partner" element={<PartnerData />} />
           <Route path="/outbox" element={<Outbox />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

@@ -1,6 +1,7 @@
 import { q, one, tx } from './db.js';
 import { HttpError, notFound, notify, notifyAdmin, setStatus } from './lib.js';
 import { getStorage } from './storage.js';
+import { setPartnerConsent } from './partner.js';
 
 /** Bookings in these states have a technician on the way or on site: deletion waits until they finish. */
 const IN_PROGRESS = ['on_the_way', 'started', 'quote_pending', 'in_progress'];
@@ -53,7 +54,7 @@ export async function deleteCustomerAccount(userId: number, actor: 'customer' | 
     const photos = photoRows.flatMap((r) => asList(r.p));
 
     await q(
-      `UPDATE sites SET label='Deleted', address='Deleted', panel_brand=NULL, inverter_brand=NULL, photos='[]', notes=NULL
+      `UPDATE sites SET label='Deleted', address='Deleted', panel_brand=NULL, inverter_brand=NULL, photos='[]', notes=NULL, monthly_bill=NULL
        WHERE customer_id=$1`,
       [userId],
     );
@@ -65,6 +66,8 @@ export async function deleteCustomerAccount(userId: number, actor: 'customer' | 
     await q(`DELETE FROM messages WHERE user_id=$1`, [userId]);
     await q(`DELETE FROM device_tokens WHERE user_id=$1`, [userId]);
     if (u.phone) await q(`DELETE FROM otp_codes WHERE phone=$1 AND role IN ('customer','phone_verify','account_delete')`, [u.phone]);
+    // If they shared with the partner, this puts them on the partner's removal list.
+    await setPartnerConsent(userId, false, 'account_deleted');
     await q(
       `UPDATE users SET name='Deleted customer', phone=NULL, email=NULL, google_id=NULL, active=false, deleted_at=now() WHERE id=$1`,
       [userId],

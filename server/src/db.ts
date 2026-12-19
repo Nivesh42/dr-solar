@@ -237,6 +237,9 @@ export const DEFAULT_SETTINGS: Record<string, any> = {
   business_name: 'Dr Solar',
   support_phone: '+91 90000 00000',
   low_rating_threshold: 2,
+  // Opt-in sharing with a partner business. Empty partner_name = feature off (no prompts, no export).
+  partner_name: '',
+  partner_offer: 'battery storage, inverter upgrades and solar maintenance',
 };
 
 /** Advances booking_code_seq past any existing DSxxxx codes (e.g. from demo seeding). */

@@ -1,5 +1,6 @@
 import { Router, type Response } from 'express';
 import { getSetting } from '../db.js';
+import { partnerConfig } from '../partner.js';
 
 /**
  * Public pages the app stores require: a privacy policy URL, a support URL (Apple) and a
@@ -8,7 +9,7 @@ import { getSetting } from '../db.js';
  */
 export const legalRouter = Router();
 
-const POLICY_DATE = '19 December 2026';
+const POLICY_DATE = '20 December 2026';
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -59,6 +60,8 @@ function contactLines(d: Awaited<ReturnType<typeof details>>) {
 legalRouter.get('/privacy', async (_req, res, next) => {
   try {
     const d = await details();
+    const partner = await partnerConfig();
+    const pn = partner ? esc(partner.name) : '';
     page(
       res,
       `Privacy Policy – ${d.name}`,
@@ -71,7 +74,7 @@ We process personal data under India's Digital Personal Data Protection Act, 202
 <h2>What we collect</h2>
 <ul>
   <li><b>Account details:</b> your mobile number (used for OTP login), and optionally your name and email address. If you sign in with Google, we receive your name and email from Google.</li>
-  <li><b>Site details:</b> the address and pincode of your solar installation, system size, number of panels, panel and inverter brand, roof type, and any notes you add.</li>
+  <li><b>Site details:</b> the address and pincode of your solar installation, system size, number of panels, panel and inverter brand, roof type, year installed, and any notes you add. Optionally: whether it is on-grid, off-grid or hybrid, whether you have a battery, and your approximate monthly electricity bill.</li>
   <li><b>Photos:</b> photos you upload of your panels or site, and before/after photos our technicians take during a visit. Camera and photo library access is used only when you choose to add a photo.</li>
   <li><b>Bookings and service records:</b> visits, AMC plans, quotes, checklists, ratings, reviews and issues you report.</li>
   <li><b>Payments:</b> amount, status and reference numbers. Online payments are handled by Razorpay; we never see or store your card, UPI PIN or bank details.</li>
@@ -84,7 +87,9 @@ We process personal data under India's Digital Personal Data Protection Act, 202
   <li>To log you in, book and schedule visits, send a technician to your site, and give you quotes and invoices.</li>
   <li>To send booking updates by SMS, WhatsApp, email or push notification.</li>
   <li>To handle payments, refunds, complaints and redo visits.</li>
-  <li>To keep records that tax and accounting law requires.</li>
+  <li>To keep records that tax and accounting law requires.</li>${
+    partner ? `\n  <li>Only if you agree: to let ${pn} contact you about ${esc(partner.offer)}.</li>` : ''
+  }
 </ul>
 <p>We do not sell your personal data.</p>
 
@@ -93,7 +98,19 @@ We process personal data under India's Digital Personal Data Protection Act, 202
   <li><b>Our technicians:</b> your name, phone number, site address and booking details, only for visits assigned to them.</li>
   <li><b>Service providers</b> who process data for us: Razorpay (payments), MSG91 (SMS), WhatsApp messaging providers, Resend (email), Expo (push notifications), Google (optional sign-in), Supabase (database and photo storage) and Render (hosting).</li>
   <li><b>Authorities,</b> when the law requires it.</li>
-</ul>
+</ul>${
+        partner
+          ? `
+<h2>Sharing with ${pn} (only if you agree)</h2>
+<p>We work with ${pn}, who offers ${esc(partner.offer)}. If you tick the box to agree, we share your name, mobile number,
+email, site address, solar system details and service history with ${pn} so they can contact you about these services.
+The box is never ticked for you, and booking with us does not depend on it.</p>
+<p>You can turn this off any time in the app: <b>Account → Share with ${pn}</b>. When you turn it off or delete your account,
+we tell ${pn} to remove your details and stop contacting you.</p>
+<p>We also share statistics about solar systems with ${pn} that do not identify you: pincode and area, system size, brands,
+age, battery, a monthly bill range, and service history, with no name, phone number, email or address.</p>`
+          : ''
+      }
 
 <h2>How long we keep it</h2>
 <p>We keep your data while your account is open. When you delete your account, we delete your name, phone number, email,

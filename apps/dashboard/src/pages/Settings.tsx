@@ -19,6 +19,8 @@ export default function Settings() {
           auto_complete_hours: Number(s.auto_complete_hours),
           booking_days_ahead: Number(s.booking_days_ahead),
           low_rating_threshold: Number(s.low_rating_threshold),
+          partner_name: String(s.partner_name || '').trim(),
+          partner_offer: String(s.partner_offer || '').trim(),
           slot_times: String(s.slot_text).split('\n').map((x: string) => x.trim()).filter((x: string) => /^\d\d:\d\d-\d\d:\d\d$/.test(x)),
         }),
       'Settings saved',
@@ -43,6 +45,9 @@ export default function Settings() {
           <label className="f">Time slots (one per line, HH:MM-HH:MM)</label>
           <textarea style={{ minHeight: 110 }} value={s.slot_text} onChange={(e) => setS({ ...s, slot_text: e.target.value })} />
         </div>
+        <h3>Partner sharing</h3>
+        {F({ k: 'partner_name', l: 'Partner name', hint: 'The business customers can choose to share their details with. Leave empty to turn sharing off.' })}
+        {F({ k: 'partner_offer', l: 'What the partner offers', hint: 'Shown to customers, e.g. "battery storage, inverter upgrades and solar maintenance".' })}
         <button className="primary" disabled={busy} onClick={save}>Save settings</button>
       </div>
     </div>

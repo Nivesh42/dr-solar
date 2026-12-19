@@ -27,6 +27,13 @@
       "env": { "PORT": "4100", "STORAGE_DIR": "../storage-test" }
     },
     {
+      "name": "customer-web-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/customer/node_modules/expo/bin/cli", "start", "apps/customer", "--web", "--port", "8092"],
+      "port": 8092,
+      "env": { "EXPO_PUBLIC_API_URL": "http://localhost:4100" }
+    },
+    {
       "name": "worker-web-test",
       "runtimeExecutable": "node",
       "runtimeArgs": ["apps/worker/node_modules/expo/bin/cli", "start", "apps/worker", "--web", "--port", "8093"],

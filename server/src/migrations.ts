@@ -300,6 +300,32 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
     `,
   },
+  {
+    version: 7,
+    name: '007_partner_sharing',
+    up: /* sql */ `
+      -- Opt-in sharing with a partner business (DPDP Act 2023: consent must be recorded and withdrawable)
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_share BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_ref TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_prompted_at TIMESTAMPTZ;
+      CREATE UNIQUE INDEX IF NOT EXISTS users_partner_ref_idx ON users(partner_ref) WHERE partner_ref IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS partner_consents (
+        id SERIAL PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES users(id),
+        granted BOOLEAN NOT NULL,
+        text TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS partner_consents_user_idx ON partner_consents(user_id, id);
+
+      -- Extra plant details (all optional)
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS system_type TEXT;
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS has_battery BOOLEAN;
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS monthly_bill INT;
+    `,
+  },
 ];
 
 export async function runMigrations(migrations: Migration[] = MIGRATIONS): Promise<{ applied: string[]; currentVersion: number }> {

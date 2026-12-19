@@ -1,10 +1,20 @@
 import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { api, useBusy, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickAndUpload, C } from '../kit';
+import { api, useBusy, useLoad, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickAndUpload, C } from '../kit';
+import { ConsentTick, usePartnerConsent } from '../PartnerConsent';
 
 const ROOFS = ['RCC flat roof', 'Tin shed', 'Sloped roof', 'Ground mounted'];
 const HEIGHTS = ['Ground floor', '1–2 floors', '3+ floors'];
+const SYSTEM_TYPES = [
+  { v: 'on_grid', l: 'On-grid (net meter)' },
+  { v: 'off_grid', l: 'Off-grid' },
+  { v: 'hybrid', l: 'Hybrid' },
+];
+const BATTERY = [
+  { v: true, l: 'Yes' },
+  { v: false, l: 'No' },
+];
 
 export default function SiteForm() {
   const nav = useNavigation<any>();
@@ -12,11 +22,20 @@ export default function SiteForm() {
   const existing = params?.site;
   const [f, setF] = useState<any>(
     existing
-      ? { ...existing, system_kw: String(existing.system_kw), panel_count: String(existing.panel_count), install_year: existing.install_year ? String(existing.install_year) : '' }
-      : { label: 'Home', address: '', pincode: '', system_kw: '', panel_count: '', panel_brand: '', inverter_brand: '', roof_type: 'RCC flat roof', roof_height: '1–2 floors', water_available: true, install_year: '', photos: [], notes: '' },
+      ? {
+          ...existing,
+          system_kw: String(existing.system_kw),
+          panel_count: String(existing.panel_count),
+          install_year: existing.install_year ? String(existing.install_year) : '',
+          monthly_bill: existing.monthly_bill ? String(existing.monthly_bill) : '',
+        }
+      : { label: 'Home', address: '', pincode: '', system_kw: '', panel_count: '', panel_brand: '', inverter_brand: '', roof_type: 'RCC flat roof', roof_height: '1–2 floors', water_available: true, install_year: '', photos: [], notes: '', system_type: null, has_battery: null, monthly_bill: '' },
   );
   const [pinInfo, setPinInfo] = useState<string | null>(null);
   const { busy, run } = useBusy();
+  const partner = useLoad<any>('/catalog').data?.partner;
+  const consent = usePartnerConsent();
+  const [share, setShare] = useState(false);
   const set = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
 
   const checkPin = async (pin: string) => {
@@ -29,9 +48,10 @@ export default function SiteForm() {
 
   const save = () =>
     run(async () => {
-      const body = { ...f, system_kw: Number(f.system_kw), panel_count: Number(f.panel_count) };
+      const body = { ...f, system_kw: Number(f.system_kw), panel_count: Number(f.panel_count), monthly_bill: Number(f.monthly_bill) || null };
       if (existing) await api.patch(`/sites/${existing.id}`, body);
       else await api.post('/sites', body);
+      if (share && !consent.sharing) await consent.save(true, 'site_form');
       if (params?.thenBook) nav.replace('Book');
       else nav.goBack();
     });
@@ -85,6 +105,19 @@ export default function SiteForm() {
           <T.p>Water tap available near panels?</T.p>
           <Switch value={!!f.water_available} onValueChange={set('water_available')} />
         </Row>
+      </Card>
+      <Card>
+        <T.h2>🔋 Power setup (optional)</T.h2>
+        <T.muted style={{ marginBottom: 6 }}>System type</T.muted>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {SYSTEM_TYPES.map((t) => <Chip key={t.v} label={t.l} on={f.system_type === t.v} onPress={() => set('system_type')(f.system_type === t.v ? null : t.v)} />)}
+        </View>
+        <T.muted style={{ marginVertical: 6 }}>Battery backup?</T.muted>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {BATTERY.map((t) => <Chip key={t.l} label={t.l} on={f.has_battery === t.v} onPress={() => set('has_battery')(f.has_battery === t.v ? null : t.v)} />)}
+        </View>
+        <Input label="Monthly electricity bill (₹, approx.)" value={f.monthly_bill} onChangeText={set('monthly_bill')} keyboardType="number-pad" maxLength={7} placeholder="e.g. 2500" style={{ marginTop: 6 }} />
+        {!consent.sharing && <ConsentTick partner={partner} value={share} onChange={setShare} />}
       </Card>
       <Card>
         <T.h2>📷 Photos of your panels (optional)</T.h2>

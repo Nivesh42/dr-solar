@@ -1,13 +1,16 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { q, one, tx, lockZoneDate, json, todayIST, getSetting } from '../db.js';
 import {
   h, bad, notFound, conflict, auth, notify, setStatus, bookingDetail, BOOKING_LIST_SQL,
   freeWorkers, assertWorkerCanTakeBooking, assertSlotOpen, assertValidDate,
-  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, slotAvailability,
+  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, slotAvailability, HttpError, notifyAdmin,
 } from '../lib.js';
 import { amountDue, createBooking } from './customer.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { refundPayment } from '../payments.js';
+import {
+  partnerSummary, leadRows, plantRows, withdrawalRows, toCsv, LEAD_COLUMNS, PLANT_COLUMNS, WITHDRAWAL_COLUMNS,
+} from '../partner.js';
 
 export const adminRouter = Router();
 adminRouter.use(auth('admin'));
@@ -570,6 +573,42 @@ adminRouter.post(
     }
     await q(`UPDATE users SET password_hash=$2 WHERE id=$1`, [me.id, hashPassword(newPassword)]);
     return { ok: true };
+  }),
+);
+
+// ---------------- partner data (superadmin only) ----------------
+// Customer contact data leaves the system here, so only superadmins can see or download it.
+const superadminOnly: RequestHandler = (req, _res, next) => {
+  one<any>(`SELECT admin_role FROM users WHERE id=$1 AND role='admin' AND active`, [req.user!.id])
+    .then((a) => next(a?.admin_role === 'superadmin' ? undefined : new HttpError(403, 'Only the owner (superadmin) can access partner data')))
+    .catch(next);
+};
+
+adminRouter.get(
+  '/partner/summary',
+  superadminOnly,
+  h(async () => partnerSummary()),
+);
+
+const EXPORTS = {
+  leads: { rows: leadRows, columns: LEAD_COLUMNS, file: 'leads-opted-in' },
+  plants: { rows: plantRows, columns: PLANT_COLUMNS, file: 'plants-anonymous' },
+  withdrawals: { rows: withdrawalRows, columns: WITHDRAWAL_COLUMNS, file: 'remove-these' },
+} as const;
+
+adminRouter.get(
+  '/partner/export/:kind',
+  superadminOnly,
+  h(async (req, res) => {
+    const kind = String(req.params.kind) as keyof typeof EXPORTS;
+    const ex = EXPORTS[kind];
+    if (!ex) throw notFound('Unknown export');
+    const rows = await ex.rows();
+    await notifyAdmin('Partner data exported', `${ex.file}: ${rows.length} rows (admin #${req.user!.id})`);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="dr-solar-${ex.file}-${todayIST()}.csv"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(toCsv(rows, [...ex.columns]));
   }),
 );
 

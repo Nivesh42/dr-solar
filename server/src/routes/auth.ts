@@ -242,7 +242,9 @@ authRouter.post(
 authRouter.get(
   '/me',
   auth(),
-  h(async (req) => one(`SELECT id, role, phone, email, name, admin_role, created_at FROM users WHERE id=$1`, [req.user!.id])),
+  h(async (req) =>
+    one(`SELECT id, role, phone, email, name, admin_role, partner_share, partner_prompted_at, created_at FROM users WHERE id=$1`, [req.user!.id]),
+  ),
 );
 
 // In-app account deletion (Apple 5.1.1(v), Google Play User Data policy).
@@ -380,7 +382,7 @@ authRouter.post(
       if (err) return { err };
       const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [phone, req.user!.id]);
       if (clash) return { err: bad('This mobile number is already linked to another account') };
-      const updated = await one(`UPDATE users SET phone=$2 WHERE id=$1 RETURNING id, role, phone, email, name`, [req.user!.id, phone]);
+      const updated = await one(`UPDATE users SET phone=$2 WHERE id=$1 RETURNING id, role, phone, email, name, partner_share, partner_prompted_at`, [req.user!.id, phone]);
       return { err: null, user: updated };
     });
     if (outcome.err) throw outcome.err;
@@ -420,7 +422,7 @@ authRouter.patch(
         name ? String(name).trim() : null,
         email ? String(email).trim().toLowerCase() : null,
       ]);
-      const updated = await one(`SELECT id, role, phone, email, name FROM users WHERE id=$1`, [req.user!.id]);
+      const updated = await one(`SELECT id, role, phone, email, name, partner_share, partner_prompted_at FROM users WHERE id=$1`, [req.user!.id]);
       return { err: null, user: updated };
     });
 

@@ -6,6 +6,8 @@ import {
   completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, HttpError, DEMO_MODE,
 } from '../lib.js';
 
+import { partnerConfig, setPartnerConsent } from '../partner.js';
+
 export const customerRouter = Router();
 const C = auth('customer');
 
@@ -149,7 +151,18 @@ customerRouter.get(
       support_phone: await getSetting('support_phone'),
       auto_complete_hours: await getSetting('auto_complete_hours'),
     },
+    partner: await partnerConfig(),
   })),
+);
+
+// Opt-in sharing with the partner business (see partner.ts). Unticked by default; withdrawable any time.
+customerRouter.post(
+  '/partner-consent',
+  C,
+  h(async (req) => {
+    const source = ['site_form', 'after_service', 'account'].includes(req.body?.source) ? req.body.source : 'account';
+    return tx(() => setPartnerConsent(req.user!.id, req.body?.granted === true, source));
+  }),
 );
 
 customerRouter.get(
@@ -163,6 +176,7 @@ customerRouter.get(
 // ---------------- sites (solar installations) ----------------
 customerRouter.get('/sites', C, h(async (req) => q(`SELECT * FROM sites WHERE customer_id=$1 ORDER BY id`, [req.user!.id])));
 
+const SYSTEM_TYPES = ['on_grid', 'off_grid', 'hybrid'];
 const siteFields = (b: any) => [
   b.label || 'Home',
   b.address,
@@ -177,6 +191,9 @@ const siteFields = (b: any) => [
   b.install_year ? Number(b.install_year) : null,
   json(b.photos || []),
   b.notes || null,
+  SYSTEM_TYPES.includes(b.system_type) ? b.system_type : null,
+  typeof b.has_battery === 'boolean' ? b.has_battery : null,
+  Number(b.monthly_bill) > 0 ? Math.min(Math.round(Number(b.monthly_bill)), 1_000_000) : null,
 ];
 
 customerRouter.post(
@@ -189,8 +206,8 @@ customerRouter.post(
     const z = await zoneForPincode(b.pincode);
     if (!z) throw bad(`Sorry, we don't serve pincode ${b.pincode} yet. We currently cover Udaipur and nearby areas.`);
     return one(
-      `INSERT INTO sites(customer_id,label,address,pincode,system_kw,panel_count,panel_brand,inverter_brand,roof_type,roof_height,water_available,install_year,photos,notes,zone_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      `INSERT INTO sites(customer_id,label,address,pincode,system_kw,panel_count,panel_brand,inverter_brand,roof_type,roof_height,water_available,install_year,photos,notes,system_type,has_battery,monthly_bill,zone_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
       [req.user!.id, ...siteFields(b), z.id],
     );
   }),
@@ -207,7 +224,7 @@ customerRouter.patch(
     if (!z) throw bad(`Sorry, we don't serve pincode ${b.pincode} yet.`);
     return one(
       `UPDATE sites SET label=$2,address=$3,pincode=$4,system_kw=$5,panel_count=$6,panel_brand=$7,inverter_brand=$8,roof_type=$9,roof_height=$10,
-         water_available=$11,install_year=$12,photos=$13,notes=$14,zone_id=$15 WHERE id=$1 RETURNING *`,
+         water_available=$11,install_year=$12,photos=$13,notes=$14,system_type=$15,has_battery=$16,monthly_bill=$17,zone_id=$18 WHERE id=$1 RETURNING *`,
       [site.id, ...siteFields(b), z.id],
     );
   }),
