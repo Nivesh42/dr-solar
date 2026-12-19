@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import { formatDate, formatINR, SLOT_LABEL } from '@shared';
-import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C } from '../kit';
+import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C } from '../kit';
 
 const WORKING = ['started', 'in_progress', 'quote_pending'];
 
@@ -90,10 +90,10 @@ export default function JobDetail() {
     }
   };
   const removePhoto = (kind: 'before' | 'after', u: string) =>
-    Alert.alert('Remove photo?', '', [
-      { text: 'Cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => act(() => api.post(`/worker/jobs/${j.id}/photos`, { kind, urls: (kind === 'before' ? j.before_photos : j.after_photos).filter((x: string) => x !== u) })) },
-    ]);
+    confirmAction('Remove photo?', '', 'Remove', () =>
+      act(() => api.post(`/worker/jobs/${j.id}/photos`, { kind, urls: (kind === 'before' ? j.before_photos : j.after_photos).filter((x: string) => x !== u) })),
+      true,
+    );
   const toggleCheck = async (c: string) => {
     const prev = checks;
     const next = { ...checks, [c]: !checks[c] };
@@ -333,8 +333,8 @@ export default function JobDetail() {
                 to collect{j.amount_due.subscription ? ` (incl. AMC fee ${formatINR(j.amount_due.subscription)})` : ''} · or the customer can pay in their app
               </T.muted>
               <Row>
-                <Btn title="💵 Cash received" kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => Alert.alert('Confirm', `Received ${formatINR(due)} in cash?`, [{ text: 'No' }, { text: 'Yes', onPress: () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'cash' })) }])} />
-                <Btn title="📱 UPI received" style={{ flex: 1 }} busy={busy} onPress={() => Alert.alert('Confirm', `Received ${formatINR(due)} by UPI?`, [{ text: 'No' }, { text: 'Yes', onPress: () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'upi' })) }])} />
+                <Btn title="💵 Cash received" kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} in cash?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'cash' })))} />
+                <Btn title="📱 UPI received" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} by UPI?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'upi' })))} />
               </Row>
             </>
           ) : (

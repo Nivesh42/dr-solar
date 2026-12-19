@@ -22,6 +22,17 @@ export function apiHost(): string {
   return `http://${host}:4000`;
 }
 let TOKEN: string | null = null;
+/**
+ * Yes/No confirmation that works on phones and on the web build (Alert buttons do nothing on web).
+ */
+export function confirmAction(title: string, message: string, yesText: string, onYes: () => void, destructive = false) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(message ? `${title}\n\n${message}` : title)) onYes();
+    return;
+  }
+  Alert.alert(title, message, [{ text: 'No', style: 'cancel' }, { text: yesText, style: destructive ? 'destructive' : 'default', onPress: onYes }]);
+}
+
 export const api = createApi(() => apiHost() + '/api', () => TOKEN);
 export const fileUrl = (u?: string | null) => (u ? (u.startsWith('http') ? u : apiHost() + u) : undefined);
 

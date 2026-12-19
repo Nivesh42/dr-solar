@@ -3,7 +3,7 @@ import { Alert, Linking, Modal, Pressable, Switch, Text, View } from 'react-nati
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatINR, formatDate, SLOT_LABEL, STATUS_LABELS, type BookingStatus } from '@shared';
 import { AfterServiceOffer } from '../PartnerConsent';
-import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickAndUpload, Loading, Divider, C } from '../kit';
+import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickAndUpload, Loading, Divider, C } from '../kit';
 
 export default function BookingDetail() {
   const nav = useNavigation<any>();
@@ -57,7 +57,7 @@ export default function BookingDetail() {
           <Row style={{ marginTop: 12 }}>
             <Btn small kind={b.status === 'unscheduled' ? 'brand' : 'ghost'} title={b.status === 'unscheduled' ? 'Pick date & time' : 'Reschedule'} onPress={() => nav.navigate('ScheduleVisit', { id: b.id })} />
             {b.status !== 'unscheduled' && (
-              <Btn small kind="danger" title="Cancel" onPress={() => Alert.alert('Cancel booking?', 'Are you sure?', [{ text: 'No' }, { text: 'Yes, cancel', style: 'destructive', onPress: () => act(() => api.post(`/bookings/${b.id}/cancel`)) }])} />
+              <Btn small kind="danger" title="Cancel" onPress={() => confirmAction('Cancel booking?', 'Are you sure?', 'Yes, cancel', () => act(() => api.post(`/bookings/${b.id}/cancel`)), true)} />
             )}
           </Row>
         )}
