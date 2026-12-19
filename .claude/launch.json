@@ -1,0 +1,37 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/dashboard", "run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "customer-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/customer/node_modules/expo/bin/cli", "start", "apps/customer", "--web", "--port", "8090"],
+      "port": 8090
+    },
+    {
+      "name": "worker-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/worker/node_modules/expo/bin/cli", "start", "apps/worker", "--web", "--port", "8091"],
+      "port": 8091
+    },
+    {
+      "name": "api-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "server", "start"],
+      "port": 4100,
+      "env": { "PORT": "4100", "STORAGE_DIR": "../storage-test" }
+    },
+    {
+      "name": "worker-web-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/worker/node_modules/expo/bin/cli", "start", "apps/worker", "--web", "--port", "8093"],
+      "port": 8093,
+      "env": { "EXPO_PUBLIC_API_URL": "http://localhost:4100" }
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { formatINR, formatDate, SLOT_LABEL } from '@shared';
+import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Chip, C, Loading } from '../kit';
+import SlotGrid from '../SlotGrid';
+
+export default function Book() {
+  const nav = useNavigation<any>();
+  const sites = useLoad<any[]>('/sites');
+  const cat = useLoad<any>('/catalog');
+  const [siteId, setSiteId] = useState<number | null>(null);
+  const [mode, setMode] = useState<'once' | 'amc'>('once');
+  const [serviceId, setServiceId] = useState<number | null>(null);
+  const [planId, setPlanId] = useState<number | null>(null);
+  const [when, setWhen] = useState<{ date?: string; slot?: string }>({});
+  const [pay, setPay] = useState<'online' | 'later'>('later');
+  const [notes, setNotes] = useState('');
+  const [est, setEst] = useState<any>(null);
+  const { busy, run } = useBusy();
+
+  useEffect(() => {
+    if (sites.data?.length && !siteId) setSiteId(sites.data[0].id);
+  }, [sites.data]);
+  useEffect(() => {
+    if (siteId) api.get(`/estimate?siteId=${siteId}`).then(setEst).catch(() => {});
+  }, [siteId]);
+
+  if (!sites.data || !cat.data) return <Loading />;
+  const site = sites.data.find((s) => s.id === siteId);
+  const services: any[] = cat.data.serviceTypes;
+  const plans: any[] = cat.data.plans;
+  const range = (id: number) => est?.services.find((x: any) => x.id === id);
+  const planPrice = (id: number) => est?.plans.find((x: any) => x.id === id)?.price;
+  const svc = services.find((s) => s.id === serviceId);
+  const plan = plans.find((p) => p.id === planId);
+  const ready = siteId && when.date && when.slot && (mode === 'once' ? serviceId : planId);
+
+  const confirm = () =>
+    run(async () => {
+      if (mode === 'once') {
+        const b = await api.post('/bookings', { siteId, serviceTypeId: serviceId, date: when.date, slot: when.slot, paymentMode: pay, notes });
+        nav.replace('BookingDetail', { id: b.id, justBooked: true });
+      } else {
+        const r = await api.post('/subscriptions', { siteId, planId, date: when.date, slot: when.slot });
+        nav.replace('BookingDetail', { id: r.firstBookingId, justBooked: true, autoPay: pay === 'online' });
+      }
+    });
+
+  const Step = ({ n, title }: { n: number; title: string }) => (
+    <Row style={{ marginBottom: 10 }}>
+      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#fff', fontWeight: '800' }}>{n}</Text>
+      </View>
+      <T.h2 style={{ marginBottom: 0 }}>{title}</T.h2>
+    </Row>
+  );
+
+  return (
+    <Screen>
+      {sites.data.length > 1 && (
+        <Card>
+          <Step n={0} title="Which solar system?" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            {sites.data.map((s) => <Chip key={s.id} label={`${s.label} · ${s.panel_count} panels`} on={s.id === siteId} onPress={() => { setSiteId(s.id); setWhen({}); }} />)}
+          </View>
+        </Card>
+      )}
+
+      <Card>
+        <Step n={1} title="One-time or AMC plan?" />
+        <Row>
+          <Pressable onPress={() => setMode('once')} style={[seg, mode === 'once' && segOn]}>
+            <Text style={[segT, mode === 'once' && { color: '#fff' }]}>One-time</Text>
+          </Pressable>
+          <Pressable onPress={() => setMode('amc')} style={[seg, mode === 'amc' && segOn]}>
+            <Text style={[segT, mode === 'amc' && { color: '#fff' }]}>Periodic (AMC)</Text>
+          </Pressable>
+        </Row>
+      </Card>
+
+      <Card>
+        <Step n={2} title={mode === 'once' ? 'Choose service' : 'Choose AMC plan'} />
+        {mode === 'once'
+          ? services.map((s) => {
+              const r = range(s.id);
+              const on = s.id === serviceId;
+              return (
+                <Pressable key={s.id} onPress={() => setServiceId(s.id)} style={[opt, on && optOn]}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{s.icon} {s.name}</Text>
+                    {r && <Text style={{ fontWeight: '800', color: C.brandDark }}>{r.min === r.max ? formatINR(r.min) : `${formatINR(r.min)}–${formatINR(r.max)}`}</Text>}
+                  </Row>
+                  <T.muted style={{ marginTop: 4 }}>{s.description}</T.muted>
+                </Pressable>
+              );
+            })
+          : plans.map((p) => {
+              const on = p.id === planId;
+              return (
+                <Pressable key={p.id} onPress={() => setPlanId(p.id)} style={[opt, on && optOn]}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{p.name}</Text>
+                    <Text style={{ fontWeight: '800', color: C.brandDark }}>{formatINR(planPrice(p.id))}/yr</Text>
+                  </Row>
+                  <T.muted style={{ marginTop: 4 }}>{p.description}</T.muted>
+                </Pressable>
+              );
+            })}
+        {mode === 'once' ? (
+          <T.muted style={{ marginTop: 6 }}>💡 Rough estimate for {site?.panel_count} panels. Final price is confirmed by the technician on site — you approve it in the app before work starts.</T.muted>
+        ) : (
+          <T.muted style={{ marginTop: 6 }}>💡 All visits are pre-scheduled through the year. You pick the date for each visit. Parts (if needed) are charged separately with your approval.</T.muted>
+        )}
+      </Card>
+
+      {siteId && (
+        <Card>
+          <Step n={3} title={mode === 'once' ? 'Pick date & time' : 'Pick date for first visit'} />
+          <SlotGrid key={siteId} siteId={siteId} value={when} onChange={setWhen} />
+        </Card>
+      )}
+
+      <Card>
+        <Step n={4} title="Payment" />
+        <Pressable onPress={() => setPay('later')} style={[opt, pay === 'later' && optOn]}>
+          <Text style={{ fontWeight: '700' }}>💵 Pay after service</Text>
+          <T.muted>Cash or UPI to the technician, or pay in the app after approving the final price.</T.muted>
+        </Pressable>
+        <Pressable onPress={() => setPay('online')} style={[opt, pay === 'online' && optOn]}>
+          <Text style={{ fontWeight: '700' }}>💳 Pay online {mode === 'amc' ? 'now' : 'in app'}</Text>
+          <T.muted>
+            {mode === 'amc'
+              ? planId
+                ? `Pay ${formatINR(planPrice(planId) || 0)} now via UPI / card (Razorpay)`
+                : 'Select an AMC plan above to see the amount payable via Razorpay'
+              : 'UPI / card / netbanking via Razorpay once the final price is approved.'}
+          </T.muted>
+        </Pressable>
+        <Input label="Anything we should know? (optional)" value={notes} onChangeText={setNotes} placeholder="e.g. call before coming" />
+      </Card>
+
+      {ready && (
+        <Card style={{ backgroundColor: '#FFFBEB', borderColor: C.brand }}>
+          <T.h2>Summary</T.h2>
+          <T.p>{mode === 'once' ? `${svc?.icon} ${svc?.name}` : `🔁 ${plan?.name}`}</T.p>
+          <T.p>📅 {formatDate(when.date)} · {SLOT_LABEL(when.slot)}</T.p>
+          <T.p>🏠 {site?.label} – {site?.address}</T.p>
+        </Card>
+      )}
+      <Btn title={mode === 'amc' && pay === 'online' ? 'Pay & activate AMC' : 'Confirm booking'} kind="brand" busy={busy} disabled={!ready} onPress={confirm} />
+    </Screen>
+  );
+}
+
+const seg = { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, backgroundColor: '#fff' };
+const segOn = { backgroundColor: C.navy, borderColor: C.navy };
+const segT = { fontWeight: '700' as const, color: C.ink };
+const opt = { borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 14, marginBottom: 10, backgroundColor: '#fff' };
+const optOn = { borderColor: C.brand, borderWidth: 2, backgroundColor: '#FFFBEB' };

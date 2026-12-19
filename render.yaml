@@ -1,0 +1,81 @@
+services:
+  - type: web
+    name: dr-solar-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    region: singapore
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DEMO_MODE
+        value: "false"
+      - key: PG_SSL
+        value: "true"
+      - key: PG_POOL_MAX
+        value: "8"
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: SUPABASE_STORAGE_BUCKET
+        value: photos
+      # Secrets — fill these in inside the Render Dashboard
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        value: admin@drsolar.in
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      # Optional live integrations (add as approvals complete)
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_SENDER_ID
+        value: DRSOLR
+      - key: MSG91_FLOW_ID
+        sync: false
+      - key: MSG91_OTP_TEMPLATE_ID
+        sync: false
+      - key: WHATSAPP_PROVIDER
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: Dr Solar <noreply@drsolar.in>
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # Store review login (fixed OTP for one number) and public legal pages
+      - key: REVIEW_TEST_PHONE
+        sync: false
+      - key: REVIEW_TEST_OTP
+        sync: false
+      - key: LEGAL_BUSINESS_NAME
+        value: Dr Solar
+      - key: LEGAL_ADDRESS
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SUPPORT_PHONE
+        sync: false

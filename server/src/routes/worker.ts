@@ -1,0 +1,240 @@
+import { Router } from 'express';
+import { q, one, tx, json, todayIST } from '../db.js';
+import { h, bad, notFound, tooMany, auth, notify, notifyAdmin, setStatus, bookingDetail, BOOKING_LIST_SQL } from '../lib.js';
+import { rateLimit, safeEqual } from '../security.js';
+import { isSafeUploadUrl } from '../storage.js';
+import { amountDue, recordPayment } from './customer.js';
+
+export const workerRouter = Router();
+workerRouter.use(auth('worker'));
+
+const MAX_START_OTP_ATTEMPTS = 5;
+const EDITABLE_WORK_STATUSES = ['started', 'quote_pending', 'in_progress'];
+
+const startOtpLimit = rateLimit({
+  name: 'worker-start-otp',
+  max: 10,
+  windowMs: 15 * 60_000,
+  keyFn: (req) => `${req.user?.id}:${req.params.id}`,
+  message: 'Too many OTP attempts for this job. Please wait or contact admin.',
+});
+
+async function myJob(req: any) {
+  const b = await bookingDetail(Number(req.params.id));
+  if (b.worker_id !== req.user.id) throw notFound('Job not found');
+  return b;
+}
+
+const withDue = async (b: any) => ({ ...b, start_otp: undefined, amount_due: await amountDue(b) });
+
+workerRouter.get(
+  '/jobs',
+  h(async (req) => {
+    const scope = String(req.query.scope || 'today');
+    const today = todayIST();
+    const where =
+      scope === 'today'
+        ? `b.date=$2 AND b.status NOT IN ('cancelled')`
+        : scope === 'upcoming'
+          ? `b.date>$2 AND b.status NOT IN ('cancelled','completed')`
+          : `b.status IN ('work_submitted','completed','issue_raised') AND $2::text IS NOT NULL`;
+    const order = scope === 'done' ? 'b.date DESC, b.slot DESC' : 'b.date, b.slot';
+    return q(`${BOOKING_LIST_SQL} WHERE b.worker_id=$1 AND ${where} ORDER BY ${order} LIMIT 100`, [req.user!.id, today]);
+  }),
+);
+
+workerRouter.get('/jobs/:id', h(async (req) => withDue(await myJob(req))));
+
+workerRouter.post(
+  '/jobs/:id/on-the-way',
+  h(async (req) => {
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (cur.status !== 'assigned') throw bad('Job is not in assigned state');
+      await setStatus(cur.id, 'on_the_way', 'worker');
+      return cur;
+    });
+
+    const detail = await bookingDetail(b.id);
+    await notify(detail.customer_id, ['push', 'whatsapp'], 'Technician on the way 🚐', `${detail.worker_name} is on the way for ${detail.code}. Share OTP ${detail.start_otp} when they arrive.`);
+    return withDue(detail);
+  }),
+);
+
+workerRouter.post(
+  '/jobs/:id/start',
+  startOtpLimit,
+  h(async (req) => {
+    const submittedOtp = String(req.body.otp || '').trim();
+    const result = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (!['assigned', 'on_the_way'].includes(cur.status)) throw bad('Job cannot be started now');
+      if (Number(cur.start_otp_attempts || 0) >= MAX_START_OTP_ATTEMPTS) {
+        throw tooMany('Start OTP locked after too many wrong attempts. Contact admin for assistance.');
+      }
+      if (!submittedOtp || !safeEqual(submittedOtp, cur.start_otp)) {
+        const nextAttempts = Number(cur.start_otp_attempts || 0) + 1;
+        await q(`UPDATE bookings SET start_otp_attempts=$2 WHERE id=$1`, [cur.id, nextAttempts]);
+        const err =
+          nextAttempts >= MAX_START_OTP_ATTEMPTS
+            ? tooMany('Start OTP locked after too many wrong attempts. Contact admin for assistance.')
+            : bad('Wrong OTP. Ask the customer for the 4-digit OTP shown in their app.');
+        return { error: err, booking: null };
+      }
+
+      await q(`UPDATE bookings SET start_otp_attempts=0 WHERE id=$1`, [cur.id]);
+      await setStatus(cur.id, 'started', 'worker', 'OTP verified on site');
+      // AMC visits / redo visits are pre-approved; move straight to in progress
+      if (cur.payment_mode === 'amc' || cur.is_redo) await setStatus(cur.id, 'in_progress', 'system');
+      return { error: null, booking: cur };
+    });
+    if (result.error) throw result.error;
+    const b = result.booking!;
+
+    const detail = await bookingDetail(b.id);
+    await notify(detail.customer_id, ['push'], 'Service started', `${detail.worker_name} has started work on ${detail.code}.`);
+    return withDue(detail);
+  }),
+);
+
+// Final price on site. For AMC visits these are extras only (parts etc.).
+workerRouter.post(
+  '/jobs/:id/quote',
+  h(async (req) => {
+    const items = (Array.isArray(req.body.items) ? req.body.items : [])
+      .map((i: any) => ({ label: String(i.label || '').trim(), amount: Math.round(Number(i.amount) || 0) }))
+      .filter((i: any) => i.label && i.amount > 0);
+    if (!items.length) throw bad('Add at least one line item with an amount');
+    const total = items.reduce((a: number, i: any) => a + i.amount, 0);
+
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (!EDITABLE_WORK_STATUSES.includes(cur.status)) throw bad('Start the job first');
+      await q(`UPDATE bookings SET quote_items=$2, final_amount=$3, quote_status='pending', payment_status='unpaid' WHERE id=$1`, [
+        cur.id,
+        json(items),
+        total,
+      ]);
+      await setStatus(cur.id, 'quote_pending', 'worker', `Quote ₹${total}`);
+      return cur;
+    });
+
+    await notify(b.customer_id, ['push', 'whatsapp'], 'Please approve the final price', `${b.code}: final amount ₹${total}. Open the app to approve.`);
+    return withDue(await bookingDetail(b.id));
+  }),
+);
+
+workerRouter.post(
+  '/jobs/:id/photos',
+  h(async (req) => {
+    const kind = req.body.kind === 'after' ? 'after_photos' : 'before_photos';
+    if (!Array.isArray(req.body.urls)) throw bad('urls must be an array');
+    if (req.body.urls.length > 20) throw bad('Maximum 20 photos allowed per section');
+    for (const u of req.body.urls) {
+      if (!isSafeUploadUrl(u)) throw bad('Invalid photo URL');
+    }
+
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (!EDITABLE_WORK_STATUSES.includes(cur.status)) {
+        throw bad('Photos can only be updated while the job is in progress');
+      }
+      await q(`UPDATE bookings SET ${kind}=$2 WHERE id=$1`, [cur.id, json(req.body.urls)]);
+      return cur;
+    });
+
+    return withDue(await bookingDetail(b.id));
+  }),
+);
+
+workerRouter.patch(
+  '/jobs/:id/checklist',
+  h(async (req) => {
+    const results = req.body.results ?? {};
+    if (typeof results !== 'object' || results === null || Array.isArray(results)) {
+      throw bad('results must be an object');
+    }
+
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (!EDITABLE_WORK_STATUSES.includes(cur.status)) {
+        throw bad('Checklist can only be updated while the job is in progress');
+      }
+      await q(`UPDATE bookings SET checklist_results=$2, worker_notes=COALESCE($3, worker_notes) WHERE id=$1`, [
+        cur.id,
+        json(results),
+        req.body.notes ?? null,
+      ]);
+      return cur;
+    });
+
+    return withDue(await bookingDetail(b.id));
+  }),
+);
+
+workerRouter.post(
+  '/jobs/:id/submit',
+  h(async (req) => {
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
+      if (!cur) throw notFound('Job not found');
+      if (cur.status === 'quote_pending') throw bad('Waiting for the customer to approve the quote');
+      if (!['in_progress', 'started'].includes(cur.status)) throw bad('Job is not in progress');
+      if (cur.payment_mode !== 'amc' && !cur.is_redo && cur.quote_status !== 'approved') {
+        throw bad('Customer must approve the final price before you submit');
+      }
+      if (!cur.before_photos?.length || !cur.after_photos?.length) {
+        throw bad('Add at least one BEFORE and one AFTER photo');
+      }
+      if (req.body.notes) await q(`UPDATE bookings SET worker_notes=$2 WHERE id=$1`, [cur.id, req.body.notes]);
+      await q(`UPDATE bookings SET submitted_at=now() WHERE id=$1`, [cur.id]);
+      await setStatus(cur.id, 'work_submitted', 'worker');
+      return cur;
+    });
+
+    await notify(b.customer_id, ['push', 'whatsapp'], 'Work completed – please review ⭐', `${b.code} is done. See before/after photos, rate the job and mark it complete.`);
+    return withDue(await bookingDetail(b.id));
+  }),
+);
+
+workerRouter.post(
+  '/jobs/:id/collect',
+  h(async (req) => {
+    const b = await myJob(req);
+    const method = req.body.method === 'upi' ? 'upi' : 'cash';
+    const { amount } = await recordPayment(b, method, req.user!.id);
+    await notify(b.customer_id, ['push', 'email'], 'Payment received', `₹${amount} received by ${method.toUpperCase()} for ${b.code}.`);
+    await notifyAdmin('Payment collected', `${b.worker_name} collected ₹${amount} (${method}) for ${b.code}`);
+    return withDue(await bookingDetail(b.id));
+  }),
+);
+
+workerRouter.get(
+  '/earnings',
+  h(async (req) => {
+    const id = req.user!.id;
+    const stats = await one<any>(
+      `SELECT count(*) FILTER (WHERE status IN ('completed','work_submitted'))::int AS jobs_done,
+              count(*) FILTER (WHERE status='completed' AND completed_at > date_trunc('month', now()))::int AS jobs_this_month,
+              round(avg(rating)::numeric, 1) AS avg_rating, count(rating)::int AS ratings
+       FROM bookings WHERE worker_id=$1`,
+      [id],
+    );
+    const cash = await one<any>(
+      `SELECT COALESCE(sum(amount) FILTER (WHERE NOT settled),0)::int AS to_handover, COALESCE(sum(amount),0)::int AS total_collected
+       FROM payments WHERE collected_by=$1`,
+      [id],
+    );
+    const recent = await q(
+      `SELECT p.*, b.code FROM payments p LEFT JOIN bookings b ON b.id=p.booking_id WHERE p.collected_by=$1 ORDER BY p.id DESC LIMIT 20`,
+      [id],
+    );
+    const rating_list = await q(`SELECT code, rating, review, completed_at FROM bookings WHERE worker_id=$1 AND rating IS NOT NULL ORDER BY completed_at DESC LIMIT 10`, [id]);
+    return { ...stats, ...cash, recent, rating_list };
+  }),
+);

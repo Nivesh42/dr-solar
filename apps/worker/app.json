@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Dr Solar Partner",
+    "slug": "dr-solar-worker",
+    "version": "1.0.0",
+    "scheme": "drsolarpartner",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.drsolar.partner",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Dr Solar Partner uses the camera to take before and after photos of the solar panels you service, so the customer can see the work was done.",
+        "NSPhotoLibraryUsageDescription": "Dr Solar Partner uses your photo library to attach before and after photos of the solar panels you service."
+      }
+    },
+    "android": {
+      "package": "com.drsolar.partner",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1F3A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: drsolar
+      POSTGRES_USER: drsolar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-drsolar_local_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drsolar -d drsolar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DATABASE_URL: postgres://drsolar:${POSTGRES_PASSWORD:-drsolar_local_dev}@postgres:5432/drsolar
+      JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters-secret-key}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@drsolar.in}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ReplaceWithStrongInitialAdminPassword123!}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      STORAGE_PROVIDER: local
+      STORAGE_DIR: /app/storage
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads_data:/app/storage
+
+volumes:
+  pgdata:
+  uploads_data:

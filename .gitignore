@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.expo/
+storage/db/
+storage/db-*/
+storage/backups/
+storage/uploads/
+storage-test/
+*.log
+.env

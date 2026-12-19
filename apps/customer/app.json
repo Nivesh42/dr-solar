@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Dr Solar",
+    "slug": "dr-solar-customer",
+    "version": "1.0.0",
+    "scheme": "drsolar",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.drsolar.customer",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Dr Solar uses the camera so you can take photos of your solar panels and roof, which helps our technician understand the job before the visit.",
+        "NSPhotoLibraryUsageDescription": "Dr Solar uses your photo library so you can attach existing photos of your solar panels or a problem you want to report."
+      }
+    },
+    "android": {
+      "package": "com.drsolar.customer",
+      "adaptiveIcon": {
+        "backgroundColor": "#F59E0B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
