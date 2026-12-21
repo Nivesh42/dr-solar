@@ -23,13 +23,20 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-status-bar"
-    ]
+    ],
+    "owner": "drsolar",
+    "extra": {
+      "eas": {
+        "projectId": "0888e261-0819-44d7-9c11-52fe6dcd42a7"
+      }
+    }
   }
 }
