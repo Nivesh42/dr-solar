@@ -11,17 +11,20 @@
     "seed": "tsx src/seed.ts",
     "reset": "tsx src/seed.ts --reset",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/tests/sprint1a.test.ts src/tests/sprint1b.test.ts src/tests/sprint1c.test.ts src/tests/sprint2a.test.ts src/tests/sprint2b.test.ts src/tests/sprint3.test.ts src/tests/supabase-storage.test.ts src/tests/store-compliance.test.ts src/tests/partner.test.ts src/tests/e2e-flow.test.ts"
+    "test": "tsx --test src/tests/sprint1a.test.ts src/tests/sprint1b.test.ts src/tests/sprint1c.test.ts src/tests/sprint2a.test.ts src/tests/sprint2b.test.ts src/tests/sprint3.test.ts src/tests/supabase-storage.test.ts src/tests/store-compliance.test.ts src/tests/partner.test.ts src/tests/e2e-flow.test.ts src/tests/changes-dec22.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",
+    "archiver": "^8.0.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@types/archiver": "^8.0.0",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",

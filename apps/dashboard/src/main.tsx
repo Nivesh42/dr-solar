@@ -9,7 +9,7 @@ import './styles.css';
 import { api, getToken, setToken } from './api';
 import { ToastProvider, useLoad } from './ui';
 import {
-  CalendarDays, ClipboardList, Droplets, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
+  CalendarDays, ClipboardList, Database, Droplets, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
 } from 'lucide-react';
 import Overview from './pages/Overview';
 import Bookings from './pages/Bookings';
@@ -26,6 +26,7 @@ import Issues from './pages/Issues';
 import Outbox from './pages/Outbox';
 import Settings from './pages/Settings';
 import PartnerData from './pages/PartnerData';
+import DataTools from './pages/DataTools';
 
 function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('');
@@ -104,6 +105,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         <L to="/zones" icon={<MapPin />}>Zones & pincodes</L>
         <L to="/settings" icon={<SettingsIcon />}>Settings</L>
         <L to="/outbox" icon={<Mail />}>Message outbox</L>
+        <L to="/data" icon={<Database />}>Data</L>
         <a
           href="#"
           onClick={(e) => {
@@ -133,6 +135,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           <Route path="/zones" element={<Zones />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/partner" element={<PartnerData />} />
+          <Route path="/data" element={<DataTools />} />
           <Route path="/outbox" element={<Outbox />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

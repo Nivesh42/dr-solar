@@ -92,10 +92,10 @@ export default function BookingDetail() {
         </Card>
       )}
 
-      {b.status === 'quote_pending' && (
+      {b.quote_status === 'pending' && b.status !== 'cancelled' && (
         <Card style={{ borderColor: C.ink, borderWidth: 1.5 }}>
-          <T.h2 icon={Receipt}>Approve the final price</T.h2>
-          <T.muted style={{ marginBottom: 8 }}>{b.worker_name} has checked your system and proposed:</T.muted>
+          <T.h2 icon={Receipt}>{b.payment_mode === 'amc' ? 'Approve extra charges' : 'Approve the final price'}</T.h2>
+          <T.muted style={{ marginBottom: 8 }}>Dr Solar has set the {b.payment_mode === 'amc' ? 'extra charges' : 'final price'} for this service:</T.muted>
           {b.quote_items.map((i: any, k: number) => (
             <Row key={k} style={{ justifyContent: 'space-between', marginBottom: 4 }}>
               <T.p style={{ flex: 1 }}>{i.label}</T.p>

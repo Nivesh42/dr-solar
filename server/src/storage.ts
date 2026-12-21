@@ -2,9 +2,30 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { UPLOAD_DIR } from './db.js';
+import sharp from 'sharp';
 import { bad, HttpError } from './lib.js';
 
 export type DetectedImage = { ext: '.jpg' | '.png' | '.webp' | '.heic'; mime: string };
+
+/**
+ * Server-side safety net for photo size (the apps already shrink photos before upload):
+ * longest side at most 1600 px, JPEG ~72% quality with mozjpeg, rotated upright, and all metadata
+ * (including GPS location) removed. If the image can't be processed (e.g. HEIC, which sharp's
+ * prebuilt binaries don't decode) the original is kept.
+ */
+export const MAX_PHOTO_SIDE = 1600;
+export async function optimizeImage(buf: Buffer, detected: DetectedImage): Promise<{ buf: Buffer; detected: DetectedImage }> {
+  try {
+    const out = await sharp(buf, { failOn: 'none' })
+      .rotate()
+      .resize({ width: MAX_PHOTO_SIDE, height: MAX_PHOTO_SIDE, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 72, mozjpeg: true })
+      .toBuffer();
+    return { buf: out, detected: { ext: '.jpg', mime: 'image/jpeg' } };
+  } catch {
+    return { buf, detected };
+  }
+}
 
 const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'avif']);
 
@@ -54,12 +75,17 @@ export function detectImageType(buf: Buffer): DetectedImage | null {
 export interface StorageProvider {
   saveImage(buf: Buffer): Promise<{ key: string; url: string; mime: string }>;
   delete(key: string): Promise<void>;
+  /** Every stored photo with its size in bytes (used by export and "empty photos"). */
+  list(): Promise<{ key: string; size: number }[]>;
+  read(key: string): Promise<Buffer>;
+  deleteMany(keys: string[]): Promise<void>;
 }
 
 class LocalStorageProvider implements StorageProvider {
   async saveImage(buf: Buffer) {
-    const detected = detectImageType(buf);
+    let detected = detectImageType(buf);
     if (!detected) throw bad('Only valid JPEG, PNG, WebP, or HEIC images are allowed');
+    ({ buf, detected } = await optimizeImage(buf, detected));
     const key = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}${detected.ext}`;
     await fs.mkdir(UPLOAD_DIR, { recursive: true });
     await fs.writeFile(path.join(UPLOAD_DIR, key), buf);
@@ -69,6 +95,25 @@ class LocalStorageProvider implements StorageProvider {
   async delete(key: string) {
     const safe = path.basename(key);
     await fs.rm(path.join(UPLOAD_DIR, safe), { force: true });
+  }
+
+  async list() {
+    const names = await fs.readdir(UPLOAD_DIR).catch(() => [] as string[]);
+    const out: { key: string; size: number }[] = [];
+    for (const n of names) {
+      if (!/\.(jpg|jpeg|png|webp|heic)$/i.test(n)) continue;
+      const st = await fs.stat(path.join(UPLOAD_DIR, n)).catch(() => null);
+      if (st?.isFile()) out.push({ key: n, size: st.size });
+    }
+    return out;
+  }
+
+  async read(key: string) {
+    return fs.readFile(path.join(UPLOAD_DIR, path.basename(key)));
+  }
+
+  async deleteMany(keys: string[]) {
+    for (const k of keys) await this.delete(k);
   }
 }
 
@@ -93,8 +138,9 @@ class SupabaseStorageProvider implements StorageProvider {
   }
 
   async saveImage(buf: Buffer) {
-    const detected = detectImageType(buf);
+    let detected = detectImageType(buf);
     if (!detected) throw bad('Only valid JPEG, PNG, WebP, or HEIC images are allowed');
+    ({ buf, detected } = await optimizeImage(buf, detected));
 
     const dateFolder = new Date().toISOString().slice(0, 7); // YYYY-MM
     const key = `${dateFolder}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}${detected.ext}`;
@@ -133,6 +179,55 @@ class SupabaseStorageProvider implements StorageProvider {
     });
     if (!res.ok && res.status !== 404) {
       throw new HttpError(502, `Failed to delete photo from storage (${res.status})`);
+    }
+  }
+
+  /** Lists one folder level (Supabase returns folders as entries without an id). */
+  private async listLevel(prefix: string): Promise<any[]> {
+    const all: any[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const res = await fetchImpl(`${this.baseUrl}/storage/v1/object/list/${encodeURIComponent(this.bucket)}`, {
+        method: 'POST',
+        headers: { ...this.authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefix, limit: 1000, offset, sortBy: { column: 'name', order: 'asc' } }),
+      });
+      if (!res.ok) throw new HttpError(502, `Could not list photos in storage (${res.status})`);
+      const page = (await res.json()) as any[];
+      all.push(...page);
+      if (page.length < 1000) return all;
+    }
+  }
+
+  async list() {
+    const out: { key: string; size: number }[] = [];
+    const walk = async (prefix: string, depth: number) => {
+      for (const e of await this.listLevel(prefix)) {
+        const key = prefix ? `${prefix}/${e.name}` : e.name;
+        if (e.id) out.push({ key, size: Number(e.metadata?.size || 0) });
+        else if (depth < 3) await walk(key, depth + 1);
+      }
+    };
+    await walk('', 0);
+    return out.filter((o) => !o.key.endsWith('.emptyFolderPlaceholder'));
+  }
+
+  async read(key: string) {
+    const encodedKey = key.split('/').map(encodeURIComponent).join('/');
+    const res = await fetchImpl(`${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}/${encodedKey}`, {
+      headers: this.authHeaders(),
+    });
+    if (!res.ok) throw new HttpError(502, `Could not download ${key} (${res.status})`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  async deleteMany(keys: string[]) {
+    for (let i = 0; i < keys.length; i += 500) {
+      const res = await fetchImpl(`${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}`, {
+        method: 'DELETE',
+        headers: { ...this.authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: keys.slice(i, i + 500) }),
+      });
+      if (!res.ok && res.status !== 404) throw new HttpError(502, `Could not delete photos from storage (${res.status})`);
     }
   }
 }

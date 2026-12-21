@@ -400,16 +400,18 @@ customerRouter.post(
     const b = await tx(async () => {
       const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND customer_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
       if (!cur) throw notFound('Booking not found');
-      if (cur.status !== 'quote_pending') throw bad('No quote waiting for approval');
+      if (cur.quote_status !== 'pending') throw bad('No price waiting for approval');
       await q(`UPDATE bookings SET quote_status=$2 WHERE id=$1`, [cur.id, approve ? 'approved' : 'rejected']);
-      await setStatus(cur.id, 'in_progress', 'customer', approve ? 'Quote approved' : 'Quote rejected');
+      // Old bookings may still sit in quote_pending from the technician-quote flow; move them on.
+      if (cur.status === 'quote_pending') await setStatus(cur.id, 'in_progress', 'customer', approve ? 'Price approved' : 'Price rejected');
+      else await addEvent(cur.id, cur.status, 'customer', approve ? `Price approved (₹${cur.final_amount})` : 'Price rejected');
       return cur;
     });
 
-    if (b.worker_id) {
-      await notify(b.worker_id, ['push'], approve ? 'Quote approved ✅' : 'Quote rejected ❌', `${b.code}: customer ${approve ? 'approved' : 'rejected'} the quote.`);
+    if (approve && b.worker_id && !['completed', 'cancelled'].includes(b.status)) {
+      await notify(b.worker_id, ['push'], 'Final price approved', `${b.code}: customer approved ₹${b.final_amount}.`);
     }
-    if (!approve) await notifyAdmin('Quote rejected', `${b.code}: customer rejected the on-site quote`);
+    await notifyAdmin(approve ? 'Price approved' : 'Price rejected', `${b.code}: customer ${approve ? 'approved' : 'rejected'} ₹${b.final_amount}`);
     return bookingDetail(b.id);
   }),
 );

@@ -128,15 +128,14 @@ describe('End-to-end: dashboard → customer app → worker app', () => {
     assert.equal(b.status, 'assigned');
   });
 
-  it('4. Full visit: on the way → OTP start → before photo → quote → customer approves → checklist → after photo → submit → UPI', async () => {
+  it('4. Full visit: on the way → code start → photos → ask office for extra → office sets price → customer approves → submit → UPI', async () => {
     const custView = await get(`/bookings/${bookingId}`, cust);
     assert.equal(custView.status, 'assigned');
     assert.match(custView.start_otp, /^\d{4}$/, 'customer sees the start OTP');
 
     tech = await login('9876511111', 'worker');
-    const jobs = await get('/worker/jobs?scope=upcoming', tech).catch(() => get('/worker/jobs?scope=all', tech));
-    const list = Array.isArray(jobs) ? jobs : jobs.items;
-    assert.ok(list.some((j: any) => j.id === bookingId), 'job shows in the technician app');
+    const list = [...(await get('/worker/jobs?scope=today', tech)), ...(await get('/worker/jobs?scope=upcoming', tech))];
+    assert.ok(list.some((j: any) => j.id === bookingId), 'job shows in the technician app (today or upcoming)');
     const job = await get(`/worker/jobs/${bookingId}`, tech);
     assert.equal(job.start_otp, undefined, 'technician never sees the OTP');
 
@@ -146,14 +145,24 @@ describe('End-to-end: dashboard → customer app → worker app', () => {
 
     const before = await upload(tech);
     await post(`/worker/jobs/${bookingId}/photos`, tech, { kind: 'before', urls: [before] });
-    await assert.rejects(post(`/worker/jobs/${bookingId}/submit`, tech), /approve|photo/i, 'cannot submit before quote/photos');
+    await assert.rejects(post(`/worker/jobs/${bookingId}/submit`, tech), /photo/i, 'cannot submit without an after photo');
 
-    const q = await post(`/worker/jobs/${bookingId}/quote`, tech, { items: [{ label: 'Cleaning 10 panels', amount: 600 }, { label: 'Bird net', amount: 250 }] });
-    assert.equal(q.status, 'quote_pending');
-    assert.equal(q.final_amount, 850);
+    // Technicians can no longer set prices…
+    await assert.rejects(post(`/worker/jobs/${bookingId}/quote`, tech, { items: [{ label: 'x', amount: 99999 }] }), /410/);
+    // …they ask the office instead, which shows up in the dashboard.
+    await post(`/worker/jobs/${bookingId}/request-extra`, tech, { note: 'Inverter fan noisy – needs inspection' });
+    const adminView = await get(`/admin/bookings/${bookingId}`, admin);
+    assert.ok(adminView.events.some((e: any) => String(e.note).includes('Inverter fan noisy')), 'request visible to the office');
 
+    // Office sets the final price with an extra line; customer must approve it.
+    const priced = await post(`/admin/bookings/${bookingId}/price`, admin, { items: [{ label: 'Cleaning 10 panels', amount: 600 }, { label: 'Site inspection', amount: 250 }] });
+    assert.equal(priced.quote_status, 'pending');
+    assert.equal(priced.final_amount, 850);
+    assert.equal(priced.status, 'started', 'setting a price does not block the technician');
+    assert.equal((await get(`/worker/jobs/${bookingId}`, tech)).amount_due.total, 0, 'nothing to collect until approved');
     const approved = await post(`/bookings/${bookingId}/quote/approve`, cust);
     assert.equal(approved.quote_status, 'approved');
+    await assert.rejects(post(`/bookings/${bookingId}/quote/approve`, cust), /No price waiting/);
 
     const detail = await get(`/worker/jobs/${bookingId}`, tech);
     const checklist = Object.fromEntries((detail.checklist || []).map((c: any, i: number) => [typeof c === 'string' ? c : c.label ?? String(i), true]));

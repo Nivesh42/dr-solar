@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, one, tx, json, todayIST } from '../db.js';
-import { h, bad, notFound, tooMany, auth, notify, notifyAdmin, setStatus, bookingDetail, BOOKING_LIST_SQL } from '../lib.js';
+import { h, bad, notFound, tooMany, auth, notify, notifyAdmin, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL, HttpError } from '../lib.js';
 import { rateLimit, safeEqual } from '../security.js';
 import { isSafeUploadUrl } from '../storage.js';
 import { amountDue, recordPayment } from './customer.js';
@@ -99,31 +99,26 @@ workerRouter.post(
   }),
 );
 
-// Final price on site. For AMC visits these are extras only (parts etc.).
+// Technicians no longer set prices: the office sets the final price and any extras from the dashboard,
+// and the customer approves them in the app. The technician can ask the office to add a service.
 workerRouter.post(
   '/jobs/:id/quote',
+  h(async () => {
+    throw new HttpError(410, 'Prices are set by the office now. Use "Ask office to add a service" instead.');
+  }),
+);
+
+workerRouter.post(
+  '/jobs/:id/request-extra',
   h(async (req) => {
-    const items = (Array.isArray(req.body.items) ? req.body.items : [])
-      .map((i: any) => ({ label: String(i.label || '').trim(), amount: Math.round(Number(i.amount) || 0) }))
-      .filter((i: any) => i.label && i.amount > 0);
-    if (!items.length) throw bad('Add at least one line item with an amount');
-    const total = items.reduce((a: number, i: any) => a + i.amount, 0);
-
-    const b = await tx(async () => {
-      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
-      if (!cur) throw notFound('Job not found');
-      if (!EDITABLE_WORK_STATUSES.includes(cur.status)) throw bad('Start the job first');
-      await q(`UPDATE bookings SET quote_items=$2, final_amount=$3, quote_status='pending', payment_status='unpaid' WHERE id=$1`, [
-        cur.id,
-        json(items),
-        total,
-      ]);
-      await setStatus(cur.id, 'quote_pending', 'worker', `Quote ₹${total}`);
-      return cur;
-    });
-
-    await notify(b.customer_id, ['push', 'whatsapp'], 'Please approve the final price', `${b.code}: final amount ₹${total}. Open the app to approve.`);
-    return withDue(await bookingDetail(b.id));
+    const note = String(req.body?.note || '').trim();
+    if (note.length < 3) throw bad('Describe the extra work needed');
+    if (note.length > 500) throw bad('Keep it under 500 characters');
+    const b = await myJob(req);
+    if (['completed', 'cancelled'].includes(b.status)) throw bad('This job is already closed');
+    await addEvent(b.id, b.status, 'worker', `Extra work requested: ${note}`);
+    await notifyAdmin('Extra work requested', `${b.code} (${b.worker_name || 'technician'}): ${note}`);
+    return { ok: true };
   }),
 );
 
@@ -183,11 +178,7 @@ workerRouter.post(
     const b = await tx(async () => {
       const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND worker_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
       if (!cur) throw notFound('Job not found');
-      if (cur.status === 'quote_pending') throw bad('Waiting for the customer to approve the quote');
-      if (!['in_progress', 'started'].includes(cur.status)) throw bad('Job is not in progress');
-      if (cur.payment_mode !== 'amc' && !cur.is_redo && cur.quote_status !== 'approved') {
-        throw bad('Customer must approve the final price before you submit');
-      }
+      if (!['in_progress', 'started', 'quote_pending'].includes(cur.status)) throw bad('Job is not in progress');
       if (!cur.before_photos?.length || !cur.after_photos?.length) {
         throw bad('Add at least one BEFORE and one AFTER photo');
       }

@@ -130,7 +130,7 @@ describe('Sprint 1B: Security, Auth, Rate Limiting & Upload Hardening', () => {
     });
     assert.equal(goodRes.status, 200);
     const goodData: any = await goodRes.json();
-    assert.match(goodData.urls[0], /^\/files\/.*\.png$/);
+    assert.match(goodData.urls[0], /^\/files\/.*\.jpg$/);
 
     const fileRes = await fetch(`${baseUrl}${goodData.urls[0]}`);
     assert.equal(fileRes.status, 200);

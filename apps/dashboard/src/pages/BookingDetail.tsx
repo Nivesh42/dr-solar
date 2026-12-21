@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { formatINR, currentStageIndex, STATUS_LABELS, type BookingStatus } from '@shared';
 import { api } from '../api';
+import PriceEditor from './PriceEditor';
 import { useLoad, StatusPill, When, Stars, Photos, Modal, SlotPicker, useAction, ServiceIcon } from '../ui';
-import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
+import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, Repeat, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
 
 export default function BookingDetail() {
   const { id } = useParams();
@@ -11,6 +12,7 @@ export default function BookingDetail() {
   const { data: aw, reload: reloadW } = useLoad<any>(`/admin/bookings/${id}/available-workers`, [id]);
   const { busy, run } = useAction();
   const [resched, setResched] = useState<{ date?: string; slot?: string } | null>(null);
+  const [redo, setRedo] = useState<{ date?: string; slot?: string } | null>(null);
   if (!b) return <div className="muted">Loading…</div>;
 
   const act = async (fn: () => Promise<any>, msg: string) => {
@@ -19,6 +21,10 @@ export default function BookingDetail() {
     reloadW();
   };
   const canAssign = ['booked', 'assigned', 'on_the_way'].includes(b.status);
+  // Reschedule only before work starts; after that a complaint gets exactly one free redo.
+  const canReschedule = ['unscheduled', 'booked', 'assigned', 'on_the_way'].includes(b.status);
+  const openIssue = (b.issues || []).find((i: any) => i.status !== 'resolved' && !i.redo_booking_id);
+  const redoIssue = (b.issues || []).find((i: any) => i.redo_booking_id);
   const stages = b.stages || [];
   const cur = currentStageIndex(stages, b.status as BookingStatus);
 
@@ -36,9 +42,19 @@ export default function BookingDetail() {
           </div>
         </div>
         <div className="row">
+          {redoIssue && (
+            <Link to={`/bookings/${redoIssue.redo_booking_id}`} className="btn">
+              Open free redo →
+            </Link>
+          )}
+          {!redoIssue && openIssue && (
+            <button className="primary" onClick={() => setRedo({})}>
+              <Repeat className="i" /> Book free redo
+            </button>
+          )}
           {!['completed', 'cancelled'].includes(b.status) && (
             <>
-              <button onClick={() => setResched({})}>Reschedule</button>
+              {canReschedule && <button onClick={() => setResched({})}>Reschedule</button>}
               <button
                 className="danger"
                 disabled={busy}
@@ -173,7 +189,7 @@ export default function BookingDetail() {
                 ))}
                 <tr>
                   <td>
-                    <b>Final quote</b> <span className="tag">{b.quote_status}</span>
+                    <b>{b.payment_mode === 'amc' ? 'Extras' : 'Final price'}</b> <span className="tag">{b.quote_status === 'pending' ? 'waiting for customer' : b.quote_status}</span>
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <b>{formatINR(b.final_amount)}</b>
@@ -186,6 +202,7 @@ export default function BookingDetail() {
             Preference: <b>{b.payment_mode}</b> · Status: <b>{b.payment_status}</b> · Paid so far: <b>{formatINR(b.paid_amount)}</b>
             {b.amount_due?.total > 0 && <span style={{ color: 'var(--bad)' }}> · Due: {formatINR(b.amount_due.total)}</span>}
           </div>
+          <PriceEditor b={b} onSaved={reload} />
           {b.payments.map((p: any) => (
             <div key={p.id} className="small muted">
               {new Date(p.created_at).toLocaleString('en-IN')} — {formatINR(p.amount)} via {p.method}
@@ -237,6 +254,24 @@ export default function BookingDetail() {
         </ul>
       </div>
 
+      {redo && openIssue && (
+        <Modal title={`Free redo visit for ${b.code}`} onClose={() => setRedo(null)}>
+          <p className="small muted" style={{ marginTop: 0 }}>Complaint: {openIssue.description}</p>
+          <SlotPicker zoneId={b.zone_id} value={redo} onChange={setRedo} />
+          <div className="row" style={{ marginTop: 14, justifyContent: 'flex-end' }}>
+            <button
+              className="primary"
+              disabled={!redo.date || busy}
+              onClick={async () => {
+                await act(() => api.post(`/admin/issues/${openIssue.id}/redo`, redo), 'Free redo booked – assign a technician');
+                setRedo(null);
+              }}
+            >
+              Book redo visit
+            </button>
+          </div>
+        </Modal>
+      )}
       {resched && (
         <Modal title={`Reschedule ${b.code}`} onClose={() => setResched(null)}>
           <SlotPicker zoneId={b.zone_id} value={resched} onChange={setResched} />

@@ -1,13 +1,14 @@
 import { Router, type RequestHandler } from 'express';
 import { q, one, tx, lockZoneDate, json, todayIST, getSetting } from '../db.js';
 import {
-  h, bad, notFound, conflict, auth, notify, setStatus, bookingDetail, BOOKING_LIST_SQL,
+  h, bad, notFound, conflict, auth, notify, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL,
   freeWorkers, assertWorkerCanTakeBooking, assertSlotOpen, assertValidDate,
   completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, slotAvailability, HttpError, notifyAdmin,
 } from '../lib.js';
 import { amountDue, createBooking } from './customer.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { refundPayment } from '../payments.js';
+import { dataSummary, streamDataExport, streamPhotosExport, emptyPhotos, flushActivity } from '../dataTools.js';
 import {
   partnerSummary, leadRows, plantRows, withdrawalRows, toCsv, LEAD_COLUMNS, PLANT_COLUMNS, WITHDRAWAL_COLUMNS,
 } from '../partner.js';
@@ -140,6 +141,39 @@ adminRouter.post(
   }),
 );
 
+// Final price and extras are set by the office (technicians cannot quote). The customer approves them in the app.
+adminRouter.post(
+  '/bookings/:id/price',
+  h(async (req) => {
+    const items = (Array.isArray(req.body?.items) ? req.body.items : [])
+      .map((i: any) => ({ label: String(i?.label || '').trim().slice(0, 120), amount: Math.round(Number(i?.amount) || 0) }))
+      .filter((i: any) => i.label && i.amount > 0);
+    if (!items.length) throw bad('Add at least one line with a name and an amount');
+    if (items.length > 30) throw bad('Too many lines');
+    const total = items.reduce((a: number, i: any) => a + i.amount, 0);
+    if (total > 10_000_000) throw bad('Total is too large');
+
+    const b = await tx(async () => {
+      const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 FOR UPDATE`, [req.params.id]);
+      if (!cur) throw notFound('Booking not found');
+      if (cur.status === 'cancelled') throw bad('This booking is cancelled');
+      if (cur.payment_status === 'paid' && cur.quote_status === 'approved') throw bad('This booking is already paid in full');
+      await q(`UPDATE bookings SET quote_items=$2, final_amount=$3, quote_status='pending' WHERE id=$1`, [cur.id, json(items), total]);
+      await addEvent(cur.id, cur.status, 'admin', `Final price set: ₹${total} – waiting for customer approval`);
+      return cur;
+    });
+
+    const isAmc = b.payment_mode === 'amc';
+    await notify(
+      b.customer_id,
+      ['push', 'whatsapp'],
+      isAmc ? 'Please approve extra charges' : 'Please approve the final price',
+      `${b.code}: ${isAmc ? 'extra charges' : 'final price'} ₹${total}. Open the app to approve.`,
+    );
+    return bookingDetail(b.id);
+  }),
+);
+
 adminRouter.post(
   '/bookings/:id/reschedule',
   h(async (req) => {
@@ -151,6 +185,13 @@ adminRouter.post(
       const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 FOR UPDATE`, [req.params.id]);
       if (!cur) throw notFound('Booking not found');
       if (['completed', 'cancelled'].includes(cur.status)) throw bad('Cannot reschedule a completed or cancelled booking');
+      // Once the work is done, moving the date would turn this job into a second work order.
+      if (['work_submitted', 'issue_raised'].includes(cur.status)) {
+        throw bad('The work on this job is already done. For a complaint, use "Book free redo" instead of rescheduling.');
+      }
+      if (['started', 'quote_pending', 'in_progress'].includes(cur.status)) {
+        throw bad('The technician has already started this job, so it cannot be rescheduled.');
+      }
 
       await lockZoneDate(cur.zone_id, date);
       await assertSlotOpen(cur.zone_id, date, slot, { excludeBookingId: cur.id, allowShortNotice: true });
@@ -503,6 +544,12 @@ adminRouter.post(
       if (!issue) throw notFound();
       if (issue.status === 'redo_scheduled') throw conflict('A redo visit is already scheduled for this issue');
       const original = await one<any>(`SELECT * FROM bookings WHERE id=$1 FOR UPDATE`, [issue.booking_id]);
+      // One work order per complaint: never a second redo for the same job.
+      const existingRedo = await one<any>(
+        `SELECT code FROM bookings WHERE parent_booking_id=$1 AND is_redo AND status<>'cancelled' LIMIT 1`,
+        [original.id],
+      );
+      if (existingRedo) throw conflict(`A free redo (${existingRedo.code}) already exists for this job`);
       const site = await one<any>(`SELECT * FROM sites WHERE id=$1`, [original.site_id]);
 
       await lockZoneDate(site.zone_id, date);
@@ -609,6 +656,43 @@ adminRouter.get(
     res.setHeader('Content-Disposition', `attachment; filename="dr-solar-${ex.file}-${todayIST()}.csv"`);
     res.setHeader('Cache-Control', 'no-store');
     res.send(toCsv(rows, [...ex.columns]));
+  }),
+);
+
+// ---------------- data tools (superadmin only) ----------------
+adminRouter.get('/data/summary', superadminOnly, h(async () => dataSummary()));
+adminRouter.get(
+  '/data/export',
+  superadminOnly,
+  h(async (_req, res) => {
+    await streamDataExport(res);
+  }),
+);
+adminRouter.get(
+  '/data/photos',
+  superadminOnly,
+  h(async (_req, res) => {
+    await streamPhotosExport(res);
+  }),
+);
+adminRouter.post(
+  '/data/empty-photos',
+  superadminOnly,
+  h(async (req) => {
+    if (req.body?.confirm !== 'DELETE PHOTOS') throw bad('Type DELETE PHOTOS to confirm');
+    const r = await emptyPhotos();
+    await notifyAdmin('Photos deleted', `${r.photosDeleted} photos deleted by admin #${req.user!.id}`);
+    return r;
+  }),
+);
+adminRouter.post(
+  '/data/flush',
+  superadminOnly,
+  h(async (req) => {
+    if (req.body?.confirm !== 'DELETE ALL DATA') throw bad('Type DELETE ALL DATA to confirm');
+    const r = await flushActivity();
+    await notifyAdmin('All activity data deleted', `Flush by admin #${req.user!.id}: ${r.customersDeleted} customers, ${r.bookingsDeleted} bookings, ${r.photosDeleted} photos`);
+    return r;
   }),
 );
 

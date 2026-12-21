@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File as ExpoFile } from 'expo-file-system';
 import { useFocusEffect } from '@react-navigation/native';
 import { Check, ChevronRight, Droplets, Info, Search, ShieldCheck, Star, Sun, Wrench, type LucideIcon } from 'lucide-react-native';
@@ -170,6 +171,25 @@ export function useBusy() {
 }
 
 /** Pick or capture photos and upload them; resolves to server URLs. */
+/**
+ * Shrinks a photo before upload: longest side at most 1600 px, JPEG at 70% quality.
+ * A 3–6 MB phone photo becomes roughly 200–400 KB, so the storage bucket lasts far longer.
+ * Saving through the manipulator also drops the photo's metadata (including GPS location).
+ */
+const MAX_SIDE = 1600;
+async function compressPhoto(a: ImagePicker.ImagePickerAsset): Promise<string> {
+  try {
+    const scale = a.width && a.height ? Math.min(1, MAX_SIDE / Math.max(a.width, a.height)) : 1;
+    const ctx = ImageManipulator.manipulate(a.uri);
+    if (scale < 1) ctx.resize({ width: Math.round(a.width * scale), height: Math.round(a.height * scale) });
+    const rendered = await ctx.renderAsync();
+    const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+    return out.uri;
+  } catch {
+    return a.uri; // the server compresses again, so a failed phone-side step is not fatal
+  }
+}
+
 export async function pickAndUpload(source: 'camera' | 'library'): Promise<string[]> {
   let res: ImagePicker.ImagePickerResult;
   if (source === 'camera') {
@@ -178,25 +198,25 @@ export async function pickAndUpload(source: 'camera' | 'library'): Promise<strin
       Alert.alert('Camera permission needed', 'Please allow camera access to take photos.');
       return [];
     }
-    res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.6 });
+    res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
   } else {
-    res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsMultipleSelection: true, selectionLimit: 6 });
+    res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 6 });
   }
   if (res.canceled || !res.assets?.length) return [];
   const form = new FormData();
   for (let i = 0; i < res.assets.length; i++) {
     const a = res.assets[i];
-    const type = a.mimeType || 'image/jpeg';
-    const name = a.fileName || `photo-${Date.now()}-${i}.${type.split('/')[1] || 'jpg'}`;
+    const uri = await compressPhoto(a);
+    const name = `photo-${Date.now()}-${i}.jpg`;
     if (Platform.OS === 'web') {
       // In a browser FormData needs a real Blob/File – the {uri,name,type} form only works on iOS/Android.
-      const blob: Blob = (a as any).file ?? (await (await fetch(a.uri)).blob());
+      const blob: Blob = uri === a.uri && (a as any).file ? (a as any).file : await (await fetch(uri)).blob();
       form.append('files', blob, name);
     } else {
       // SDK 58: the global fetch is expo/fetch, which rejects RN's {uri,name,type} parts
       // ("Unsupported FormDataPart implementation"). expo-file-system's File implements Blob and is supported.
       // (2-argument form exactly as documented; the file's own name already includes its extension)
-      form.append('files', new ExpoFile(a.uri) as unknown as Blob);
+      form.append('files', new ExpoFile(uri) as unknown as Blob);
     }
   }
   try {
@@ -343,9 +363,9 @@ export const T = {
   /** Section title; pass icon for a small leading line icon. */
   h2: (p: TProps & { icon?: LucideIcon }) =>
     p.icon ? (
-      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }, p.style]}>
+      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, flexShrink: 1 }, p.style]}>
         <p.icon size={17} color={C.ink} strokeWidth={1.75} />
-        <Text style={[s.h2, { marginBottom: 0, flex: 1 }]}>{p.children}</Text>
+        <Text style={[s.h2, { marginBottom: 0, flexShrink: 1 }]}>{p.children}</Text>
       </View>
     ) : (
       <Text style={[s.h2, p.style]}>{p.children}</Text>

@@ -3,7 +3,7 @@ import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import { formatDate, formatINR, SLOT_LABEL } from '@shared';
 import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C, ServiceIcon, IconText, Notice, Stars, TickBox } from '../kit';
-import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, Navigation, PartyPopper, Phone, Plus, Receipt, Send, Smartphone, Sun, Truck, UserRound, Wallet, X } from 'lucide-react-native';
+import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, MessageSquarePlus, Navigation, PartyPopper, Phone, Send, Smartphone, Sun, Truck, UserRound, Wallet } from 'lucide-react-native';
 
 const WORKING = ['started', 'in_progress', 'quote_pending'];
 
@@ -13,8 +13,8 @@ export default function JobDetail() {
   const demoMode = !!useLoad<any>('/catalog').data?.settings?.demo_mode;
   const { busy, run } = useBusy();
   const [otp, setOtp] = useState('');
-  const [items, setItems] = useState<{ label: string; amount: string }[]>([]);
-  const [editQuote, setEditQuote] = useState(false);
+  const [extraNote, setExtraNote] = useState('');
+  const [extraOpen, setExtraOpen] = useState(false);
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState('');
   const [uploading, setUploading] = useState<string | null>(null);
@@ -29,17 +29,11 @@ export default function JobDetail() {
     if (isNewJob) {
       syncedJobId.current = j.id;
       notesDirty.current = false;
-      setEditQuote(false);
+      setExtraOpen(false);
+      setExtraNote('');
       setOtp('');
       setChecks(j.checklist_results || {});
       setNotes(j.worker_notes || '');
-      setItems(
-        j.quote_items?.length
-          ? j.quote_items.map((i: any) => ({ label: i.label, amount: String(i.amount) }))
-          : j.payment_mode === 'amc' || j.is_redo
-            ? [{ label: '', amount: '' }]
-            : [{ label: `${j.service_name} – ${j.panel_count} panels`, amount: String(j.estimate_min || '') }],
-      );
       return;
     }
 
@@ -49,10 +43,7 @@ export default function JobDetail() {
     if (!notesDirty.current && j.worker_notes !== undefined) {
       setNotes(j.worker_notes || '');
     }
-    if (!editQuote && j.quote_items?.length) {
-      setItems(j.quote_items.map((i: any) => ({ label: i.label, amount: String(i.amount) })));
-    }
-  }, [j?.id, j?.checklist_results, j?.worker_notes, j?.quote_items, editQuote]);
+  }, [j?.id, j?.checklist_results, j?.worker_notes]);
 
   if (!j) return <Loading />;
 
@@ -63,15 +54,13 @@ export default function JobDetail() {
   };
   const working = WORKING.includes(j.status);
   const isAmc = j.payment_mode === 'amc' || j.is_redo;
-  const needsQuote = !isAmc && j.quote_status !== 'approved';
+  const priceApproved = isAmc || j.quote_status === 'approved';
   const due = j.amount_due?.total || 0;
   const lastPay = (j.payments || []).filter((p: any) => p.status === 'success').slice(-1)[0];
   const paidText = lastPay
     ? `${lastPay.collected_by ? `You collected` : 'Customer paid online'} ${formatINR(j.paid_amount)}${lastPay.collected_by ? ` by ${lastPay.method.toUpperCase()}` : ''} – don't collect again`
     : '';
   const missing = [
-    j.status === 'quote_pending' && 'Wait for the customer to approve the price',
-    needsQuote && j.status !== 'quote_pending' && (j.quote_status === 'rejected' ? 'Send a revised price (last one was rejected)' : 'Send the final price for approval'),
     !j.before_photos.length && 'Add at least 1 BEFORE photo',
     !j.after_photos.length && 'Add at least 1 AFTER photo',
   ].filter(Boolean) as string[];
@@ -110,20 +99,22 @@ export default function JobDetail() {
       savingCheck.current = false;
     }
   };
-  const quoteTotal = items.reduce((a, i) => a + (Number(i.amount) || 0), 0);
-  const sendQuote = () =>
+  const sendExtra = () =>
     act(async () => {
-      const r = await api.post(`/worker/jobs/${j.id}/quote`, { items: items.map((i) => ({ label: i.label, amount: Number(i.amount) })) });
-      setEditQuote(false);
-      return r;
+      await api.post(`/worker/jobs/${j.id}/request-extra`, { note: extraNote.trim() });
+      setExtraNote('');
+      setExtraOpen(false);
+      Alert.alert('Sent to office', 'The office will add it to the booking and ask the customer to approve.');
+      return null;
     });
+
 
   // plain function (not a component) so the 6-second refresh updates it in place instead of remounting it mid-tap
   const photoBlock = (kind: 'before' | 'after', title: string) => (
     <Card key={kind}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T.h2 icon={Camera} style={{ marginBottom: 0 }}>{title}</T.h2>
-        <T.muted>{(kind === 'before' ? j.before_photos : j.after_photos).length} photo(s)</T.muted>
+        <T.h2 icon={Camera} style={{ marginBottom: 0, flex: 1 }}>{title}</T.h2>
+        <T.muted style={{ marginLeft: 8 }}>{(kind === 'before' ? j.before_photos : j.after_photos).length} {(kind === 'before' ? j.before_photos : j.after_photos).length === 1 ? 'photo' : 'photos'}</T.muted>
       </Row>
       <PhotoStrip urls={kind === 'before' ? j.before_photos : j.after_photos} onRemove={working ? (u) => removePhoto(kind, u) : undefined} />
       {working && (
@@ -135,6 +126,7 @@ export default function JobDetail() {
       )}
     </Card>
   );
+
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
@@ -196,62 +188,27 @@ export default function JobDetail() {
       {/* ---------- working ---------- */}
       {working && photoBlock('before', 'Before photos')}
 
-      {working && (needsQuote || editQuote || (isAmc && j.status !== 'quote_pending')) && j.status !== 'quote_pending' && (
-        <Card style={needsQuote ? { borderColor: C.ink, borderWidth: 1.5 } : undefined}>
-          <T.h2 icon={isAmc ? Plus : Receipt}>{isAmc ? 'Extra charges (parts etc.)' : 'Final price'}</T.h2>
-          {j.quote_status === 'rejected' && <Text style={{ color: C.bad, marginBottom: 8, fontWeight: '600' }}>Customer rejected the last quote. Discuss and revise, or call the office.</Text>}
-          {!isAmc && <T.muted style={{ marginBottom: 8 }}>Estimate shown to customer: {formatINR(j.estimate_min)}–{formatINR(j.estimate_max)}</T.muted>}
-          {isAmc && !editQuote ? (
-            <Btn small kind="ghost" title="Add extra charge" style={{ alignSelf: 'flex-start' }} onPress={() => setEditQuote(true)} />
-          ) : (
+      {working && (
+        <Card>
+          <T.h2 icon={MessageSquarePlus}>Extra work needed?</T.h2>
+          <T.muted style={{ marginBottom: 10 }}>
+            Prices are set by the office. If the site needs more than this booking (for example an inspection or a repair), tell the office and they will add it for the customer to approve.
+          </T.muted>
+          {extraOpen ? (
             <>
-              {items.map((it, i) => (
-                <Row key={i} style={{ alignItems: 'flex-start' }}>
-                  <View style={{ flex: 3 }}>
-                    <Input placeholder="Item" value={it.label} onChangeText={(v) => setItems(items.map((x, k) => (k === i ? { ...x, label: v } : x)))} />
-                  </View>
-                  <View style={{ flex: 1.3 }}>
-                    <Input placeholder="₹" keyboardType="number-pad" value={it.amount} onChangeText={(v) => setItems(items.map((x, k) => (k === i ? { ...x, amount: v } : x)))} />
-                  </View>
-                  <Pressable onPress={() => setItems(items.filter((_, k) => k !== i))} style={{ paddingTop: 14 }} accessibilityLabel="Remove line" hitSlop={8}>
-                    <X size={18} color={C.muted} />
-                  </Pressable>
-                </Row>
-              ))}
-              <Pressable onPress={() => setItems([...items, { label: '', amount: '' }])} style={{ marginBottom: 12, alignSelf: 'flex-start' }}>
-                <Row style={{ gap: 4 }}>
-                  <Plus size={15} color={C.ink} strokeWidth={2} />
-                  <Text style={{ color: C.ink, fontWeight: '600' }}>Add line</Text>
-                </Row>
-              </Pressable>
-              <Row style={{ justifyContent: 'space-between', marginBottom: 12, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12 }}>
-                <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink }}>Total</Text>
-                <Text style={{ fontWeight: '700', fontSize: 20, color: C.ink }}>{formatINR(quoteTotal)}</Text>
+              <Input placeholder="e.g. Inverter fan noisy – needs inspection" value={extraNote} onChangeText={setExtraNote} multiline style={{ minHeight: 70 }} />
+              <Row>
+                <Btn small title="Send to office" icon={Send} busy={busy} disabled={extraNote.trim().length < 3} onPress={sendExtra} />
+                <Btn small kind="ghost" title="Cancel" onPress={() => setExtraOpen(false)} />
               </Row>
-              <Btn title="Send to customer for approval" kind="brand" busy={busy} disabled={quoteTotal <= 0} onPress={sendQuote} />
             </>
+          ) : (
+            <Btn small kind="ghost" icon={MessageSquarePlus} title="Ask office to add a service" style={{ alignSelf: 'flex-start' }} onPress={() => setExtraOpen(true)} />
           )}
         </Card>
       )}
-
-      {j.status === 'quote_pending' && (
-        <Card style={{ backgroundColor: C.subtle }}>
-          <T.h2 icon={Hourglass}>Waiting for customer approval</T.h2>
-          <T.p>Quote of {formatINR(j.final_amount)} sent. Ask the customer to approve it in their app – this screen updates automatically.</T.p>
-          <Btn small kind="ghost" title="Edit quote" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setEditQuote(true)} />
-          {editQuote && <T.muted style={{ marginTop: 6 }}>Re-sending will replace the pending quote.</T.muted>}
-        </Card>
-      )}
-      {j.status === 'quote_pending' && editQuote && (
-        <Card>
-          {items.map((it, i) => (
-            <Row key={i} style={{ alignItems: 'flex-start' }}>
-              <View style={{ flex: 3 }}><Input value={it.label} onChangeText={(v) => setItems(items.map((x, k) => (k === i ? { ...x, label: v } : x)))} /></View>
-              <View style={{ flex: 1.3 }}><Input keyboardType="number-pad" value={it.amount} onChangeText={(v) => setItems(items.map((x, k) => (k === i ? { ...x, amount: v } : x)))} /></View>
-            </Row>
-          ))}
-          <Btn title={`Re-send ${formatINR(quoteTotal)}`} busy={busy} onPress={sendQuote} />
-        </Card>
+      {j.quote_status === 'pending' && !['completed', 'cancelled'].includes(j.status) && (
+        <Notice icon={Hourglass} title={`Office set ${isAmc ? 'extra charges' : 'the final price'}: ${formatINR(j.final_amount)}`}>Waiting for the customer to approve it in their app.</Notice>
       )}
       {j.quote_status === 'approved' && j.quote_items?.length > 0 && working && (
         <Notice icon={CircleCheck} tone="ok" title={`Customer approved ${formatINR(j.final_amount)}`} />
@@ -314,7 +271,7 @@ export default function JobDetail() {
             }
           />
           <T.muted style={{ marginTop: 8, textAlign: 'center' }}>
-            {lastPay ? paidText : due > 0 ? `Payment of ${formatINR(due)} is collected after you submit.` : ''}
+            {lastPay ? paidText : due > 0 ? `Payment of ${formatINR(due)} is collected after you submit.` : priceApproved ? '' : 'The office sets the final price after your photos.'}
           </T.muted>
         </Card>
       )}
@@ -355,8 +312,8 @@ export default function JobDetail() {
             </>
           ) : (
             <Row style={{ gap: 6 }}>
-              {(lastPay || isAmc) && <CircleCheck size={16} color={C.ok} strokeWidth={2} />}
-              <Text style={{ color: lastPay || isAmc ? C.ok : C.muted, fontWeight: '600', flex: 1 }}>{lastPay ? paidText : isAmc ? 'Covered by AMC' : 'Nothing due'}</Text>
+              {(lastPay || isAmc || priceApproved) && <CircleCheck size={16} color={C.ok} strokeWidth={2} />}
+              <Text style={{ color: lastPay || isAmc || priceApproved ? C.ok : C.muted, fontWeight: '600', flex: 1 }}>{lastPay ? paidText : isAmc ? 'Covered by AMC' : priceApproved ? 'Nothing due' : 'Waiting for the office to set the final price'}</Text>
             </Row>
           )}
         </Card>
