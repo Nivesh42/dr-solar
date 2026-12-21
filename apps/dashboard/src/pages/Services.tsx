@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { STAGE_STATUSES, STATUS_LABELS, formatINR } from '@shared';
 import { api } from '../api';
-import { useLoad, Modal, useAction, ServiceIcon } from '../ui';
+import { useLoad, Modal, useAction, ServiceIcon, DeleteButton } from '../ui';
 
 export default function Services() {
   const { data, reload } = useLoad<any[]>('/admin/service-types');
@@ -82,6 +82,7 @@ export default function Services() {
             <label className="small row" style={{ gap: 4 }}>
               <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (bookable)
             </label>
+            {edit.id && <DeleteButton path={`/admin/service-types/${edit.id}`} label={edit.name} onDone={() => { setEdit(null); reload(); }} />}
             <button className="primary" disabled={busy} onClick={save}>Save</button>
           </div>
         </Modal>

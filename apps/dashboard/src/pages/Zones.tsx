@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { useLoad, Modal, useAction } from '../ui';
+import { useLoad, Modal, useAction, DeleteButton } from '../ui';
 import { MapPin } from 'lucide-react';
 
 export default function Zones() {
@@ -39,6 +39,7 @@ export default function Zones() {
             <label className="small row" style={{ gap: 4 }}>
               <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active
             </label>
+            {edit.id && <DeleteButton path={`/admin/zones/${edit.id}`} label={edit.name} onDone={() => { setEdit(null); reload(); }} />}
             <button className="primary" disabled={busy} onClick={save}>Save</button>
           </div>
         </Modal>

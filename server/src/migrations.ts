@@ -335,6 +335,16 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT TRUE;
     `,
   },
+  {
+    version: 9,
+    name: '009_archive_setup_items',
+    up: /* sql */ `
+      -- "Deleted" setup items that past bookings still point to are archived (hidden) instead of removed.
+      ALTER TABLE service_types ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+      ALTER TABLE amc_plans ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+      ALTER TABLE zones ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+    `,
+  },
 ];
 
 export async function runMigrations(migrations: Migration[] = MIGRATIONS): Promise<{ applied: string[]; currentVersion: number }> {

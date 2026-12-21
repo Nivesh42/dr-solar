@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, createContext, useContext, type ReactNode } from 'react';
 import { STATUS_LABELS, SLOT_LABEL, formatDate, type BookingStatus } from '@shared';
 import { api, setToken } from './api';
-import { Droplets, Search, ShieldCheck, Star, Sun, Wrench, type LucideIcon } from 'lucide-react';
+import { Droplets, Search, ShieldCheck, Star, Sun, Trash2, Wrench, type LucideIcon } from 'lucide-react';
 
 export function useLoad<T = any>(path: string | null, deps: any[] = [], intervalMs = 0) {
   const [data, setData] = useState<T | null>(null);
@@ -175,3 +175,34 @@ export const Empty = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 );
+
+/**
+ * Delete for setup items (technicians, services, AMC plans, zones). The server removes unused items,
+ * archives ones that past bookings still use, and refuses with a reason when something is still in use.
+ */
+export function DeleteButton({ path, label, onDone }: { path: string; label: string; onDone: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="danger"
+      disabled={busy}
+      style={{ marginRight: 'auto' }}
+      onClick={async () => {
+        if (!confirm(`Delete ${label}?\n\nIf past bookings use it, it is hidden instead, so old records stay correct.`)) return;
+        setBusy(true);
+        try {
+          const r = await api.del<{ message: string }>(path);
+          toast(r.message);
+          onDone();
+        } catch (e: any) {
+          alert(e.message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Trash2 className="i" /> Delete
+    </button>
+  );
+}

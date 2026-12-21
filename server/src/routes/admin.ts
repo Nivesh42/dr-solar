@@ -125,7 +125,7 @@ adminRouter.post(
       if (!cur.date || !cur.slot) throw bad('Booking has no scheduled date/slot');
 
       await lockZoneDate(cur.zone_id, cur.date);
-      const worker = await one<any>(`SELECT * FROM users WHERE id=$1 AND role='worker'`, [workerId]);
+      const worker = await one<any>(`SELECT * FROM users WHERE id=$1 AND role='worker' AND deleted_at IS NULL`, [workerId]);
       if (!worker) throw bad('Pick a technician');
       await assertWorkerCanTakeBooking(worker, cur);
 
@@ -254,7 +254,7 @@ adminRouter.get(
     q(`SELECT u.*, (SELECT round(avg(rating)::numeric,1) FROM bookings WHERE worker_id=u.id) AS avg_rating,
               (SELECT count(*)::int FROM bookings WHERE worker_id=u.id AND status='completed') AS jobs_done,
               (SELECT COALESCE(sum(amount),0)::int FROM payments WHERE collected_by=u.id AND NOT settled) AS cash_to_settle
-       FROM users u WHERE role='worker' ORDER BY active DESC, name`),
+       FROM users u WHERE role='worker' AND deleted_at IS NULL ORDER BY active DESC, name`),
   ),
 );
 
@@ -294,7 +294,7 @@ adminRouter.post(
 adminRouter.patch(
   '/workers/:id',
   h(async (req) => {
-    const w = await one<any>(`SELECT * FROM users WHERE id=$1 AND role='worker'`, [req.params.id]);
+    const w = await one<any>(`SELECT * FROM users WHERE id=$1 AND role='worker' AND deleted_at IS NULL`, [req.params.id]);
     if (!w) throw notFound();
     return one(
       `UPDATE users SET name=$2,phone=$3,zone_ids=$4,work_start=$5,work_end=$6,daily_capacity=$7,leave_dates=$8,active=$9 WHERE id=$1 RETURNING *`,
@@ -373,7 +373,7 @@ function crud(
   jsonCols: string[] = [],
   validate?: (b: any) => any,
 ) {
-  adminRouter.get(`/${path}`, h(async () => q(`SELECT * FROM ${table} ORDER BY ${order}`)));
+  adminRouter.get(`/${path}`, h(async () => q(`SELECT * FROM ${table} WHERE archived_at IS NULL ORDER BY ${order}`)));
   const vals = (b: any) => cols.map((c) => (jsonCols.includes(c) ? json(b[c] ?? []) : b[c] ?? null));
   adminRouter.post(
     `/${path}`,
@@ -417,6 +417,112 @@ crud(
   validatePlan,
 );
 crud('zones', 'zones', ['name', 'pincodes', 'active'], 'name', ['pincodes'], validateZone);
+
+// ---------------- delete setup items ----------------
+// Items never used are removed. Items that past bookings/payments point to are archived: hidden everywhere
+// and switched off, while old records keep their names. Items still in use are refused with a reason.
+const OPEN_STATUSES = ['unscheduled', 'booked', 'assigned', 'on_the_way', 'started', 'quote_pending', 'in_progress'];
+type DeleteResult = { result: 'removed' | 'archived'; message: string };
+const codesOf = (rows: any[]) => rows.map((r) => r.code).filter(Boolean).slice(0, 5).join(', ');
+
+adminRouter.delete(
+  '/workers/:id',
+  h(async (req): Promise<DeleteResult> =>
+    tx(async () => {
+      const w = await one<any>(`SELECT * FROM users WHERE id=$1 AND role='worker' AND deleted_at IS NULL FOR UPDATE`, [req.params.id]);
+      if (!w) throw notFound('Technician not found');
+      const open = await q<any>(`SELECT code FROM bookings WHERE worker_id=$1 AND status = ANY($2::text[]) ORDER BY date`, [w.id, OPEN_STATUSES]);
+      if (open.length) throw conflict(`${w.name} still has ${open.length} open job(s) (${codesOf(open)}). Reassign or cancel them first.`);
+      const cash = await one<any>(`SELECT COALESCE(sum(amount),0)::int AS due FROM payments WHERE collected_by=$1 AND NOT settled`, [w.id]);
+      if (cash.due > 0) throw conflict(`${w.name} still holds ₹${cash.due} collected from customers. Mark it received (settle) first.`);
+      const used = await one<any>(
+        `SELECT (SELECT count(*)::int FROM bookings WHERE worker_id=$1) + (SELECT count(*)::int FROM payments WHERE collected_by=$1) AS n`,
+        [w.id],
+      );
+      await q(`DELETE FROM device_tokens WHERE user_id=$1`, [w.id]);
+      if (used.n > 0) {
+        // Keep the name for past jobs; free the phone number so it can be used for a new technician.
+        await q(`UPDATE users SET active=false, deleted_at=now(), phone=NULL, zone_ids='[]' WHERE id=$1`, [w.id]);
+        return { result: 'archived', message: `${w.name} removed. Past jobs still show their name.` };
+      }
+      await q(`DELETE FROM users WHERE id=$1`, [w.id]);
+      return { result: 'removed', message: `${w.name} deleted.` };
+    }),
+  ),
+);
+
+adminRouter.delete(
+  '/service-types/:id',
+  h(async (req): Promise<DeleteResult> =>
+    tx(async () => {
+      const s = await one<any>(`SELECT * FROM service_types WHERE id=$1 AND archived_at IS NULL FOR UPDATE`, [req.params.id]);
+      if (!s) throw notFound('Service not found');
+      const plans = await q<any>(
+        `SELECT name FROM amc_plans WHERE archived_at IS NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements(visits) v WHERE (v->>'service_type_id')::int = $1)`,
+        [s.id],
+      );
+      if (plans.length) throw conflict(`"${s.name}" is part of AMC plan(s): ${plans.map((p) => p.name).join(', ')}. Remove it from those plans first.`);
+      const used = await one<any>(`SELECT count(*)::int AS n FROM bookings WHERE service_type_id=$1`, [s.id]);
+      if (used.n > 0) {
+        await q(`UPDATE service_types SET active=false, archived_at=now() WHERE id=$1`, [s.id]);
+        return { result: 'archived', message: `"${s.name}" removed. Customers can't book it; past bookings keep it.` };
+      }
+      await q(`DELETE FROM service_types WHERE id=$1`, [s.id]);
+      return { result: 'removed', message: `"${s.name}" deleted.` };
+    }),
+  ),
+);
+
+adminRouter.delete(
+  '/plans/:id',
+  h(async (req): Promise<DeleteResult> =>
+    tx(async () => {
+      const p = await one<any>(`SELECT * FROM amc_plans WHERE id=$1 AND archived_at IS NULL FOR UPDATE`, [req.params.id]);
+      if (!p) throw notFound('Plan not found');
+      const subs = await one<any>(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE status='active')::int AS active FROM subscriptions WHERE plan_id=$1`,
+        [p.id],
+      );
+      if (subs.n > 0) {
+        await q(`UPDATE amc_plans SET active=false, archived_at=now() WHERE id=$1`, [p.id]);
+        return {
+          result: 'archived',
+          message: `"${p.name}" removed. New customers can't buy it${subs.active ? `; ${subs.active} existing subscription(s) continue as normal` : ''}.`,
+        };
+      }
+      await q(`DELETE FROM amc_plans WHERE id=$1`, [p.id]);
+      return { result: 'removed', message: `"${p.name}" deleted.` };
+    }),
+  ),
+);
+
+adminRouter.delete(
+  '/zones/:id',
+  h(async (req): Promise<DeleteResult> =>
+    tx(async () => {
+      const z = await one<any>(`SELECT * FROM zones WHERE id=$1 AND archived_at IS NULL FOR UPDATE`, [req.params.id]);
+      if (!z) throw notFound('Zone not found');
+      const open = await q<any>(`SELECT code FROM bookings WHERE zone_id=$1 AND status = ANY($2::text[]) ORDER BY date`, [z.id, OPEN_STATUSES]);
+      if (open.length) throw conflict(`"${z.name}" has ${open.length} upcoming booking(s) (${codesOf(open)}). Finish or cancel them first.`);
+      // Technicians no longer cover this zone.
+      await q(
+        `UPDATE users SET zone_ids = COALESCE((SELECT jsonb_agg(e) FROM jsonb_array_elements(zone_ids) e WHERE e <> to_jsonb($1::int)), '[]'::jsonb)
+          WHERE role='worker' AND zone_ids @> to_jsonb(ARRAY[$1::int])`,
+        [z.id],
+      );
+      const used = await one<any>(
+        `SELECT (SELECT count(*)::int FROM bookings WHERE zone_id=$1) + (SELECT count(*)::int FROM sites WHERE zone_id=$1) AS n`,
+        [z.id],
+      );
+      if (used.n > 0) {
+        await q(`UPDATE zones SET active=false, archived_at=now() WHERE id=$1`, [z.id]);
+        return { result: 'archived', message: `"${z.name}" removed. Customers in these pincodes can no longer book.` };
+      }
+      await q(`DELETE FROM zones WHERE id=$1`, [z.id]);
+      return { result: 'removed', message: `"${z.name}" deleted.` };
+    }),
+  ),
+);
 
 // ---------------- customers ----------------
 adminRouter.get(

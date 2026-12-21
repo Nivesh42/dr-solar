@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatINR } from '@shared';
 import { api } from '../api';
-import { useLoad, Modal, useAction, Empty } from '../ui';
+import { useLoad, Modal, useAction, Empty, DeleteButton } from '../ui';
 
 export default function Workers() {
   const { data, reload } = useLoad<any[]>('/admin/workers');
@@ -137,6 +137,7 @@ export default function Workers() {
             <input value={edit.leave_text} onChange={(e) => setEdit({ ...edit, leave_text: e.target.value })} placeholder="2026-12-25, 2026-12-26" />
           </div>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
+            {edit.id && <DeleteButton path={`/admin/workers/${edit.id}`} label={edit.name} onDone={() => { setEdit(null); reload(); }} />}
             <button className="primary" disabled={busy} onClick={save}>
               Save
             </button>

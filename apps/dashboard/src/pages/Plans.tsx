@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatINR } from '@shared';
 import { api } from '../api';
-import { useLoad, Modal, useAction } from '../ui';
+import { useLoad, Modal, useAction, DeleteButton } from '../ui';
 
 export default function Plans() {
   const { data, reload } = useLoad<any[]>('/admin/plans');
@@ -67,6 +67,7 @@ export default function Plans() {
             <label className="small row" style={{ gap: 4 }}>
               <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active
             </label>
+            {edit.id && <DeleteButton path={`/admin/plans/${edit.id}`} label={edit.name} onDone={() => { setEdit(null); reload(); }} />}
             <button className="primary" disabled={busy} onClick={save}>Save</button>
           </div>
         </Modal>
