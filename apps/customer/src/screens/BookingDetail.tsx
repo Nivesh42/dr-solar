@@ -65,13 +65,13 @@ export default function BookingDetail() {
       </Card>
 
       {showOtp && b.status !== 'booked' && (
-        <Card style={{ backgroundColor: C.ink, borderColor: C.ink }}>
+        <Card style={{ backgroundColor: C.heroBg, borderColor: C.heroLine }}>
           <Row style={{ gap: 6 }}>
-            <KeyRound size={15} color="#A3A3A3" strokeWidth={2} />
-            <Text style={{ color: '#D4D4D4', fontWeight: '500', flexShrink: 1 }}>Share this code with the technician when they arrive</Text>
+            <KeyRound size={15} color={C.heroMuted} strokeWidth={2} />
+            <Text style={{ color: C.heroText, opacity: 0.85, fontWeight: '500', flexShrink: 1 }}>Share this code with the technician when they arrive</Text>
           </Row>
-          <Text style={{ color: '#fff', fontSize: 38, fontWeight: '700', letterSpacing: 14, marginTop: 8 }}>{b.start_otp}</Text>
-          <Text style={{ color: '#A3A3A3', fontSize: 12.5 }}>Work can only start after this code is verified.</Text>
+          <Text style={{ color: C.heroText, fontSize: 38, fontWeight: '700', letterSpacing: 14, marginTop: 8 }}>{b.start_otp}</Text>
+          <Text style={{ color: C.heroMuted, fontSize: 12.5 }}>Work can only start after this code is verified.</Text>
         </Card>
       )}
 
@@ -277,7 +277,7 @@ export function PaySheet({
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
+        <View style={{ backgroundColor: C.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '600', fontSize: 17, color: C.ink }}>Dr Solar</Text>
             <Text style={{ fontSize: 11, color: C.muted }}>Secured by Razorpay</Text>
@@ -328,7 +328,7 @@ function IssueSheet({ open, onClose, onSubmit, busy }: { open: boolean; onClose:
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
+        <View style={{ backgroundColor: C.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
           <T.h2 icon={Flag}>Report a problem</T.h2>
           <Input placeholder="What went wrong?" multiline value={description} onChangeText={setDescription} style={{ minHeight: 90 }} />
           <PhotoStrip urls={photos} />

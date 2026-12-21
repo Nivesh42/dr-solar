@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, ListRow, apiHost } from '../kit';
+import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, ListRow, apiHost, ThemePicker } from '../kit';
 import { Bell, Lock, LogOut, Phone, Trash2 } from 'lucide-react-native';
 import { usePartnerConsent } from '../PartnerConsent';
 
@@ -96,6 +96,10 @@ export default function Account() {
             </Row>
           </Card>
         )}
+        <Card>
+          <T.label style={{ marginBottom: 8 }}>Appearance</T.label>
+          <ThemePicker />
+        </Card>
         <ListRow icon={Bell} title="Notifications" onPress={() => nav.navigate('Notifications')} />
         {support && <ListRow icon={Phone} title={`Call support · ${support}`} onPress={() => Linking.openURL(`tel:${support.replace(/\s/g, '')}`)} />}
         <ListRow icon={Lock} title="Privacy policy" onPress={() => Linking.openURL(`${apiHost()}/privacy`)} />

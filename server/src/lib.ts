@@ -160,9 +160,10 @@ export function auth(...roles: AuthUser['role'][]) {
     }
     if (roles.length && !roles.includes(u.role)) return next(new HttpError(403, 'Not allowed'));
     // Tokens live for 60 days, so a deleted account must be refused here, not only at login.
-    one<{ deleted_at: string | null }>(`SELECT deleted_at FROM users WHERE id=$1`, [u.id])
+    one<{ deleted_at: string | null; role: string }>(`SELECT deleted_at, role FROM users WHERE id=$1`, [u.id])
       .then((row) => {
-        if (!row || row.deleted_at) return next(new HttpError(401, 'This account no longer exists. Please log in again.'));
+        // Also refuse a token whose role no longer matches the account (e.g. after data was reset).
+        if (!row || row.deleted_at || row.role !== u.role) return next(new HttpError(401, 'This account no longer exists. Please log in again.'));
         req.user = { id: u.id, role: u.role };
         next();
       })

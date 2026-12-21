@@ -92,9 +92,9 @@ export default function SlotGrid({
                 opacity: any ? 1 : 0.35,
               }}
             >
-              <Text style={{ fontSize: 12, color: on ? '#A3A3A3' : C.muted }}>{weekday}</Text>
-              <Text style={{ fontSize: 19, fontWeight: '600', color: on ? '#fff' : C.ink, marginVertical: 1 }}>{dayNum}</Text>
-              <Text style={{ fontSize: 11, color: on ? '#A3A3A3' : C.muted }}>{month}</Text>
+              <Text style={{ fontSize: 12, color: on ? C.onInk : C.muted, opacity: on ? 0.7 : 1 }}>{weekday}</Text>
+              <Text style={{ fontSize: 19, fontWeight: '600', color: on ? C.onInk : C.ink, marginVertical: 1 }}>{dayNum}</Text>
+              <Text style={{ fontSize: 11, color: on ? C.onInk : C.muted, opacity: on ? 0.7 : 1 }}>{month}</Text>
             </Pressable>
           );
         })}

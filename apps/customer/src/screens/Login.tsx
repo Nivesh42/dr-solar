@@ -46,17 +46,17 @@ export default function Login() {
   };
 
   return (
-    <SafeTop bg={C.navy}>
+    <SafeTop bg={C.heroBg}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
           <View style={{ alignItems: 'center', marginBottom: 28 }}>
-            <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-              <Sun size={34} color={C.ink} strokeWidth={1.75} />
+            <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: C.heroText, alignItems: 'center', justifyContent: 'center' }}>
+              <Sun size={34} color={C.heroBg} strokeWidth={1.75} />
             </View>
-            <Text style={{ color: '#fff', fontSize: 28, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 }}>Dr Solar</Text>
-            <Text style={{ color: '#A3A3A3', fontSize: 15, marginTop: 6, lineHeight: 21, textAlign: 'center' }}>Solar panel cleaning, maintenance & AMC{'\n'}in Udaipur</Text>
+            <Text style={{ color: C.heroText, fontSize: 28, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 }}>Dr Solar</Text>
+            <Text style={{ color: C.heroMuted, fontSize: 15, marginTop: 6, lineHeight: 21, textAlign: 'center' }}>Solar panel cleaning, maintenance & AMC{'\n'}in Udaipur</Text>
           </View>
-          <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 20 }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 20, borderWidth: 1, borderColor: C.heroLine }}>
             {!sent ? (
               <>
                 <T.h2>Log in with your mobile</T.h2>
@@ -101,7 +101,7 @@ export default function Login() {
       {authCfg.demoMode && (
         <Modal visible={google} transparent animationType="slide" onRequestClose={() => setGoogle(false)}>
           <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
-            <View style={{ backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
+            <View style={{ backgroundColor: C.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>
               <T.h2>Sign in with Google</T.h2>
               <T.muted style={{ marginBottom: 12 }}>Demo mode: enter the Google account to use.</T.muted>
               <Input label="Name" value={gName} onChangeText={setGName} placeholder="Your name" />

@@ -71,11 +71,11 @@ export default function Book() {
       <Card>
         <Step n={1} title="One-time or AMC plan?" />
         <Row>
-          <Pressable onPress={() => setMode('once')} style={[seg, mode === 'once' && segOn]}>
-            <Text style={[segT, mode === 'once' && { color: '#fff' }]}>One-time</Text>
+          <Pressable onPress={() => setMode('once')} style={[seg(), mode === 'once' && segOn()]}>
+            <Text style={[segT(), mode === 'once' && { color: C.onInk }]}>One-time</Text>
           </Pressable>
-          <Pressable onPress={() => setMode('amc')} style={[seg, mode === 'amc' && segOn]}>
-            <Text style={[segT, mode === 'amc' && { color: '#fff' }]}>Periodic (AMC)</Text>
+          <Pressable onPress={() => setMode('amc')} style={[seg(), mode === 'amc' && segOn()]}>
+            <Text style={[segT(), mode === 'amc' && { color: C.onInk }]}>Periodic (AMC)</Text>
           </Pressable>
         </Row>
       </Card>
@@ -87,7 +87,7 @@ export default function Book() {
               const r = range(s.id);
               const on = s.id === serviceId;
               return (
-                <Pressable key={s.id} onPress={() => setServiceId(s.id)} style={[opt, on && optOn]}>
+                <Pressable key={s.id} onPress={() => setServiceId(s.id)} style={[opt(), on && optOn()]}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <Row style={{ flex: 1 }}>
                       <ServiceIcon code={s.code} />
@@ -102,7 +102,7 @@ export default function Book() {
           : plans.map((p) => {
               const on = p.id === planId;
               return (
-                <Pressable key={p.id} onPress={() => setPlanId(p.id)} style={[opt, on && optOn]}>
+                <Pressable key={p.id} onPress={() => setPlanId(p.id)} style={[opt(), on && optOn()]}>
                   <Row style={{ justifyContent: 'space-between' }}>
                     <Text style={{ fontWeight: '600', fontSize: 15.5, flex: 1, color: C.ink }}>{p.name}</Text>
                     <Text style={{ fontWeight: '600', color: C.ink }}>{formatINR(planPrice(p.id))}/yr</Text>
@@ -127,14 +127,14 @@ export default function Book() {
 
       <Card>
         <Step n={4} title="Payment" />
-        <Pressable onPress={() => setPay('later')} style={[opt, pay === 'later' && optOn]}>
+        <Pressable onPress={() => setPay('later')} style={[opt(), pay === 'later' && optOn()]}>
           <Row style={{ marginBottom: 4 }}>
             <Banknote size={18} color={C.ink} strokeWidth={1.75} />
             <Text style={{ fontWeight: '600', color: C.ink }}>Pay after service</Text>
           </Row>
           <T.muted>Cash or UPI to the technician, or pay in the app after approving the final price.</T.muted>
         </Pressable>
-        <Pressable onPress={() => setPay('online')} style={[opt, pay === 'online' && optOn]}>
+        <Pressable onPress={() => setPay('online')} style={[opt(), pay === 'online' && optOn()]}>
           <Row style={{ marginBottom: 4 }}>
             <CreditCard size={18} color={C.ink} strokeWidth={1.75} />
             <Text style={{ fontWeight: '600', color: C.ink }}>Pay online {mode === 'amc' ? 'now' : 'in app'}</Text>
@@ -170,8 +170,9 @@ export default function Book() {
   );
 }
 
-const seg = { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, backgroundColor: C.card };
-const segOn = { backgroundColor: C.ink, borderColor: C.ink };
-const segT = { fontWeight: '600' as const, color: C.ink };
-const opt = { borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 14, marginBottom: 10, backgroundColor: C.card };
-const optOn = { borderColor: C.ink, borderWidth: 1.5, backgroundColor: C.subtle };
+// Functions, not constants, so they pick up the current light/dark palette.
+const seg = () => ({ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, backgroundColor: C.card });
+const segOn = () => ({ backgroundColor: C.ink, borderColor: C.ink });
+const segT = () => ({ fontWeight: '600' as const, color: C.ink });
+const opt = () => ({ borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 14, marginBottom: 10, backgroundColor: C.card });
+const optOn = () => ({ borderColor: C.ink, borderWidth: 1.5, backgroundColor: C.subtle });

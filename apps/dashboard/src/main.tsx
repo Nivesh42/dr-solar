@@ -2,14 +2,14 @@ import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/ibm-plex-sans/700.css';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, NavLink, Route, Routes, Navigate } from 'react-router-dom';
 import './styles.css';
 import { api, getToken, setToken } from './api';
 import { ToastProvider, useLoad } from './ui';
 import {
-  CalendarDays, ClipboardList, Database, Droplets, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
+  CalendarDays, ClipboardList, Database, Droplets, Monitor, Moon, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
 } from 'lucide-react';
 import Overview from './pages/Overview';
 import Bookings from './pages/Bookings';
@@ -55,7 +55,7 @@ function Login({ onDone }: { onDone: () => void }) {
         }}
       >
         <div className="logo" style={{ color: 'var(--ink)', padding: 0 }}>
-          <span style={{ background: 'var(--ink)', color: '#fff' }}><Sun /></span> Dr Solar Admin
+          <span style={{ background: 'var(--ink)', color: 'var(--on-ink)' }}><Sun /></span> Dr Solar Admin
         </div>
         {err && <div className="err">{err}</div>}
         <div>
@@ -71,6 +71,44 @@ function Login({ onDone }: { onDone: () => void }) {
           Log in
         </button>
       </form>
+    </div>
+  );
+}
+
+// ---- light / dark mode (System follows the computer's setting) ----
+type ThemeMode = 'system' | 'light' | 'dark';
+const THEME_KEY = 'drsolar_admin_theme';
+const savedTheme = (): ThemeMode => {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === 'light' || v === 'dark' ? v : 'system';
+  } catch {
+    return 'system';
+  }
+};
+document.documentElement.dataset.theme = savedTheme();
+
+function ThemeSwitch() {
+  const [mode, setMode] = useState<ThemeMode>(savedTheme);
+  const pick = (m: ThemeMode) => {
+    setMode(m);
+    document.documentElement.dataset.theme = m;
+    try {
+      localStorage.setItem(THEME_KEY, m);
+    } catch {}
+  };
+  const opts: [ThemeMode, string, ReactNode][] = [
+    ['system', 'Auto', <Monitor key="s" />],
+    ['light', 'Light', <Sun key="l" />],
+    ['dark', 'Dark', <Moon key="d" />],
+  ];
+  return (
+    <div className="theme-switch" role="group" aria-label="Appearance">
+      {opts.map(([m, label, icon]) => (
+        <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => pick(m)} title={m === 'system' ? 'Follow this computer' : label}>
+          {icon} {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -117,6 +155,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         >
           <LogOut /> Log out
         </a>
+        <ThemeSwitch />
       </nav>
       <main className="main">
         <Routes>

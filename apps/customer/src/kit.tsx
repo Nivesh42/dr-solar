@@ -1,7 +1,7 @@
 // Small UI kit + API/auth plumbing shared (by copy) between the customer and worker apps.
 import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File as ExpoFile } from 'expo-file-system';
 import { useFocusEffect } from '@react-navigation/native';
-import { Check, ChevronRight, Droplets, Info, Search, ShieldCheck, Star, Sun, Wrench, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronRight, Droplets, Info, Moon, Search, ShieldCheck, Smartphone, Star, Sun, Sun as SunIcon, Wrench, type LucideIcon } from 'lucide-react-native';
 import { createApi, STATUS_COLORS, STATUS_LABELS, currentStageIndex, type BookingStatus, type Stage } from '@shared';
 
 // ---------------------------------------------------------------- API
@@ -235,8 +235,9 @@ export async function sampleUpload(kind: 'before' | 'after'): Promise<string[]> 
 
 // ---------------------------------------------------------------- theme
 // Monochrome: black, greys and white. Green/red only for success/error text and small status dots.
-export const C = {
+const LIGHT = {
   ink: '#0A0A0A', // primary text, primary buttons, selected states
+  onInk: '#FFFFFF', // text/icons on an ink-coloured background
   text2: '#404040', // secondary text
   muted: '#737373', // labels, hints
   faint: '#A3A3A3', // placeholders, inactive icons
@@ -246,12 +247,108 @@ export const C = {
   card: '#FFFFFF',
   ok: '#15803D',
   bad: '#B91C1C',
+  // "Hero" areas (login, home banner, start-code card, technician header) stay dark in both modes.
+  heroBg: '#0A0A0A',
+  heroText: '#FFFFFF',
+  heroMuted: '#A3A3A3',
+  heroLine: '#0A0A0A',
   // Old names kept so every screen keeps working; all map to the monochrome palette.
   brand: '#0A0A0A',
   brandDark: '#0A0A0A',
   navy: '#0A0A0A',
   blue: '#0A0A0A',
 };
+const DARK: typeof LIGHT = {
+  ink: '#FAFAFA',
+  onInk: '#0A0A0A',
+  text2: '#D4D4D4',
+  muted: '#A3A3A3',
+  faint: '#737373',
+  line: '#2A2A2A',
+  subtle: '#1C1C1C',
+  bg: '#0A0A0A',
+  card: '#141414',
+  ok: '#4ADE80',
+  bad: '#F87171',
+  heroBg: '#000000',
+  heroText: '#FAFAFA',
+  heroMuted: '#A3A3A3',
+  heroLine: '#2A2A2A',
+  brand: '#FAFAFA',
+  brandDark: '#FAFAFA',
+  navy: '#FAFAFA',
+  blue: '#FAFAFA',
+};
+/** Current palette. Mutated in place by ThemeProvider, which then re-mounts the app so every screen re-reads it. */
+export const C = { ...LIGHT };
+export type ThemeMode = 'system' | 'light' | 'dark';
+const THEME_KEY = 'drsolar_theme_mode';
+const ThemeCtx = createContext<{ mode: ThemeMode; scheme: 'light' | 'dark'; setMode: (m: ThemeMode) => void }>({
+  mode: 'system',
+  scheme: 'light',
+  setMode: () => {},
+});
+export const useTheme = () => useContext(ThemeCtx);
+
+function applyPalette(scheme: 'light' | 'dark') {
+  Object.assign(C, scheme === 'dark' ? DARK : LIGHT);
+  s = makeStyles();
+}
+
+/** Follows the phone's light/dark setting unless the user picked one in the app. */
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const system = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const [mode, setModeState] = useState<ThemeMode>('system');
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(THEME_KEY)
+      .then((v) => {
+        if (v === 'light' || v === 'dark' || v === 'system') setModeState(v);
+      })
+      .finally(() => setLoaded(true));
+  }, []);
+  const setMode = useCallback((m: ThemeMode) => {
+    setModeState(m);
+    AsyncStorage.setItem(THEME_KEY, m).catch(() => {});
+  }, []);
+  const scheme = mode === 'system' ? system : mode;
+  if (C.bg !== (scheme === 'dark' ? DARK.bg : LIGHT.bg)) applyPalette(scheme);
+  if (!loaded) return null;
+  return (
+    <ThemeCtx.Provider value={{ mode, scheme, setMode }}>
+      <React.Fragment key={scheme}>{children}</React.Fragment>
+    </ThemeCtx.Provider>
+  );
+}
+
+/** System / Light / Dark switch for the account screens. */
+export function ThemePicker() {
+  const { mode, setMode } = useTheme();
+  const opts: { v: ThemeMode; l: string; I: LucideIcon }[] = [
+    { v: 'system', l: 'System', I: Smartphone },
+    { v: 'light', l: 'Light', I: SunIcon },
+    { v: 'dark', l: 'Dark', I: Moon },
+  ];
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: C.subtle, borderRadius: 10, padding: 3, borderWidth: 1, borderColor: C.line }}>
+      {opts.map(({ v, l, I }) => {
+        const on = mode === v;
+        return (
+          <Pressable
+            key={v}
+            onPress={() => setMode(v)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: on ? C.card : 'transparent', borderWidth: on ? 1 : 0, borderColor: C.line }}
+          >
+            <I size={15} color={on ? C.ink : C.muted} strokeWidth={1.75} />
+            <Text style={{ color: on ? C.ink : C.muted, fontWeight: on ? '600' : '500', fontSize: 13.5 }}>{l}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /** Icon for a service type, by its code. Admin-made services fall back to a sun. */
 const SERVICE_ICONS: Record<string, LucideIcon> = { cleaning: Droplets, maintenance: ShieldCheck, repair: Wrench, inspection: Search };
@@ -324,7 +421,7 @@ export const Notice = ({ icon: I = Info, title, children, tone, style }: { icon?
 export function Btn({ title, onPress, kind = 'primary', busy, disabled, style, small, icon: I }: { title: string; onPress: () => void; kind?: 'primary' | 'brand' | 'ghost' | 'danger' | 'ok'; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean; icon?: LucideIcon }) {
   const solid = kind === 'primary' || kind === 'brand' || kind === 'ok';
   const bg = solid ? C.ink : C.card;
-  const fg = solid ? '#FFFFFF' : kind === 'danger' ? C.bad : C.ink;
+  const fg = solid ? C.onInk : kind === 'danger' ? C.bad : C.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -353,7 +450,7 @@ export function Btn({ title, onPress, kind = 'primary', busy, disabled, style, s
 export const Input = ({ label, style, ...p }: TextInputProps & { label?: string }) => (
   <View style={{ marginBottom: 12 }}>
     {label ? <Text style={s.label}>{label}</Text> : null}
-    <TextInput placeholderTextColor={C.faint} style={[s.input, style]} {...p} />
+    <TextInput placeholderTextColor={C.faint} keyboardAppearance={C.bg === DARK.bg ? 'dark' : 'light'} style={[s.input, style]} {...p} />
   </View>
 );
 
@@ -392,7 +489,7 @@ export const Pill = ({ status }: { status: string }) => (
 
 export const Chip = ({ label, on, onPress, disabled }: { label: string; on?: boolean; onPress?: () => void; disabled?: boolean }) => (
   <Pressable onPress={onPress} disabled={disabled} style={[s.chip, on && { backgroundColor: C.ink, borderColor: C.ink }, disabled && { opacity: 0.35 }]}>
-    <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '500', fontSize: 13 }}>{label}</Text>
+    <Text style={{ color: on ? C.onInk : C.ink, fontWeight: '500', fontSize: 13 }}>{label}</Text>
   </Pressable>
 );
 
@@ -417,7 +514,7 @@ export function Stars({ value, onChange, size = 30 }: { value: number; onChange?
 /** Square tick box, used by checklists. */
 export const TickBox = ({ on, size = 22 }: { on: boolean; size?: number }) => (
   <View style={{ width: size, height: size, borderRadius: 5, borderWidth: 1.5, borderColor: on ? C.ink : C.faint, backgroundColor: on ? C.ink : C.card, alignItems: 'center', justifyContent: 'center' }}>
-    {on ? <Check size={size - 8} color="#fff" strokeWidth={3} /> : null}
+    {on ? <Check size={size - 8} color={C.onInk} strokeWidth={3} /> : null}
   </View>
 );
 
@@ -432,7 +529,7 @@ export function StageTracker({ stages, status }: { stages: Stage[]; status: stri
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ alignItems: 'center', width: 24 }}>
               <View style={[s.dot, done && { backgroundColor: C.ink, borderColor: C.ink }, now && { borderColor: C.ink, borderWidth: 5 }]}>
-                {done ? <Check size={11} color="#fff" strokeWidth={3} /> : null}
+                {done ? <Check size={11} color={C.onInk} strokeWidth={3} /> : null}
               </View>
               {i < stages.length - 1 && <View style={[s.vline, done && { backgroundColor: C.ink }]} />}
             </View>
@@ -471,7 +568,9 @@ export const tabIcon =
   ({ color, focused }: { color: string; focused: boolean }) =>
     <I size={22} color={color} strokeWidth={focused ? 2 : 1.75} />;
 
-const s = StyleSheet.create({
+let s = makeStyles();
+function makeStyles() {
+  return StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: C.line },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   btn: { borderRadius: 10, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
@@ -488,4 +587,5 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, marginRight: 8, marginBottom: 8 },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   vline: { width: 1.5, height: 22, backgroundColor: C.line },
-});
+  });
+}

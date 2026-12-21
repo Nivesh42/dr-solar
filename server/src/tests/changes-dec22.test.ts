@@ -185,4 +185,10 @@ describe('Dec 22 changes: one redo per complaint, office pricing, photo compress
     assert.ok(n.workers >= 1 && n.zones >= 1 && n.services >= 1 && n.admins >= 2, 'setup kept');
     assert.equal((await call('GET', '/bookings', cust)).status, 401, 'old customer token no longer works');
   });
+  it('7. A login whose role no longer matches the account is refused', async () => {
+    const w = await one<any>(`SELECT id FROM users WHERE role='worker' LIMIT 1`);
+    const forged = signToken({ id: w.id, role: 'admin' });
+    assert.equal((await call('GET', '/admin/overview', forged)).status, 401);
+    assert.equal((await call('GET', '/worker/jobs', signToken({ id: w.id, role: 'worker' }))).status, 200);
+  });
 });

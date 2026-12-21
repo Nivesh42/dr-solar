@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import { formatINR } from '@shared';
-import { useAuth, useLoad, Screen, Card, T, Row, Btn, Divider, C, apiHost, Stars } from '../kit';
+import { useAuth, useLoad, Screen, Card, T, Row, Btn, Divider, C, apiHost, Stars, ThemePicker } from '../kit';
 import { Check, LogOut } from 'lucide-react-native';
 
 export default function Earnings() {
@@ -57,7 +57,10 @@ export default function Earnings() {
           </Card>
         </>
       )}
-      <Divider />
+      <Card>
+        <T.label style={{ marginBottom: 8 }}>Appearance</T.label>
+        <ThemePicker />
+      </Card>
       <Btn title="Log out" kind="ghost" icon={LogOut} onPress={signOut} />
       <T.muted style={{ textAlign: 'center', marginTop: 12 }}>
         {demoMode ? `Dr Solar Partner demo · server ${apiHost()}` : 'Dr Solar Partner v1.0.0'}

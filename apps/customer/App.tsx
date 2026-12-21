@@ -1,10 +1,10 @@
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ClipboardList, House, Repeat, UserRound } from 'lucide-react-native';
-import { AuthProvider, useAuth, Loading, C, tabIcon } from './src/kit';
+import { AuthProvider, useAuth, Loading, C, tabIcon, ThemeProvider, useTheme } from './src/kit';
 import Login from './src/screens/Login';
 import ProfileSetup from './src/screens/ProfileSetup';
 import Home from './src/screens/Home';
@@ -28,7 +28,7 @@ function MainTabs() {
         tabBarActiveTintColor: C.ink,
         tabBarInactiveTintColor: C.faint,
         tabBarLabelStyle: { fontSize: 11.5, fontWeight: '500' },
-        tabBarStyle: { borderTopColor: C.line },
+        tabBarStyle: { borderTopColor: C.line, backgroundColor: C.card },
       }}
     >
       <Tabs.Screen name="Home" component={Home} options={{ tabBarIcon: tabIcon(House) }} />
@@ -63,15 +63,27 @@ function Root() {
   );
 }
 
+function ThemedNav() {
+  const { scheme } = useTheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  return (
+    <NavigationContainer
+      theme={{ ...base, colors: { ...base.colors, background: C.bg, card: C.card, text: C.ink, border: C.line, primary: C.ink, notification: C.bad } }}
+    >
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Root />
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AuthProvider storageKey="drsolar_customer_token">
-        <NavigationContainer theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.ink } }}>
-          <StatusBar style="dark" />
-          <Root />
-        </NavigationContainer>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider storageKey="drsolar_customer_token">
+          <ThemedNav />
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

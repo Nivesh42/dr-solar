@@ -30,19 +30,19 @@ export default function Home() {
           </Pressable>
         </Row>
 
-        <View style={{ backgroundColor: C.ink, borderRadius: 14, padding: 20, marginBottom: 20 }}>
+        <View style={{ backgroundColor: C.heroBg, borderRadius: 14, padding: 20, marginBottom: 20, borderWidth: 1, borderColor: C.heroLine }}>
           <Row style={{ gap: 6 }}>
-            <Sun size={14} color="#A3A3A3" strokeWidth={2} />
-            <Text style={{ color: '#A3A3A3', fontWeight: '600', fontSize: 11.5, letterSpacing: 0.8 }}>DUSTY PANELS LOSE UP TO 25% OUTPUT</Text>
+            <Sun size={14} color={C.heroMuted} strokeWidth={2} />
+            <Text style={{ color: C.heroMuted, fontWeight: '600', fontSize: 11.5, letterSpacing: 0.8 }}>DUSTY PANELS LOSE UP TO 25% OUTPUT</Text>
           </Row>
-          <Text style={{ color: '#fff', fontSize: 21, fontWeight: '600', marginTop: 8, lineHeight: 28, letterSpacing: -0.3 }}>
+          <Text style={{ color: C.heroText, fontSize: 21, fontWeight: '600', marginTop: 8, lineHeight: 28, letterSpacing: -0.3 }}>
             Get your panels cleaned by trained technicians
           </Text>
           <Pressable
             onPress={() => (sites.data?.length ? nav.navigate('Book') : nav.navigate('SiteForm', { thenBook: true }))}
-            style={({ pressed }) => ({ marginTop: 16, backgroundColor: pressed ? '#E5E5E5' : '#fff', borderRadius: 10, paddingVertical: 13, alignItems: 'center' })}
+            style={({ pressed }) => ({ marginTop: 16, backgroundColor: C.heroText, opacity: pressed ? 0.85 : 1, borderRadius: 10, paddingVertical: 13, alignItems: 'center' })}
           >
-            <Text style={{ color: C.ink, fontWeight: '600', fontSize: 15.5 }}>Book a service</Text>
+            <Text style={{ color: C.heroBg, fontWeight: '600', fontSize: 15.5 }}>Book a service</Text>
           </Pressable>
         </View>
 

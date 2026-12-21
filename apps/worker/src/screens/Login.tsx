@@ -17,16 +17,16 @@ export default function Login() {
   }, []);
 
   return (
-    <SafeTop bg={C.navy}>
+    <SafeTop bg={C.heroBg}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
         <View style={{ alignItems: 'center', marginBottom: 28 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-            <HardHat size={32} color={C.ink} strokeWidth={1.75} />
+          <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: C.heroText, alignItems: 'center', justifyContent: 'center' }}>
+            <HardHat size={32} color={C.heroBg} strokeWidth={1.75} />
           </View>
-          <Text style={{ color: '#fff', fontSize: 26, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 }}>Dr Solar Partner</Text>
-          <Text style={{ color: '#A3A3A3', marginTop: 4 }}>Technician app</Text>
+          <Text style={{ color: C.heroText, fontSize: 26, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 }}>Dr Solar Partner</Text>
+          <Text style={{ color: C.heroMuted, marginTop: 4 }}>Technician app</Text>
         </View>
-        <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 20 }}>
+        <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 20, borderWidth: 1, borderColor: C.heroLine }}>
           {!sent ? (
             <>
               <T.h2>Log in</T.h2>

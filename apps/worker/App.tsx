@@ -1,10 +1,10 @@
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { CalendarDays, CircleCheck, MapPin, UserRound } from 'lucide-react-native';
-import { AuthProvider, useAuth, Loading, C, tabIcon } from './src/kit';
+import { AuthProvider, useAuth, Loading, C, tabIcon, ThemeProvider, useTheme } from './src/kit';
 import Login from './src/screens/Login';
 import Jobs from './src/screens/Jobs';
 import JobDetail from './src/screens/JobDetail';
@@ -18,14 +18,14 @@ function MainTabs() {
   return (
     <Tabs.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: C.ink },
-        headerTintColor: '#fff',
+        headerStyle: { backgroundColor: C.heroBg },
+        headerTintColor: C.heroText,
         headerTitleStyle: { fontWeight: '600' },
         headerShadowVisible: false,
         tabBarActiveTintColor: C.ink,
         tabBarInactiveTintColor: C.faint,
         tabBarLabelStyle: { fontSize: 11.5, fontWeight: '500' },
-        tabBarStyle: { borderTopColor: C.line },
+        tabBarStyle: { borderTopColor: C.line, backgroundColor: C.card },
       }}
     >
       <Tabs.Screen name="Today" component={Jobs} initialParams={{ scope: 'today' }} options={{ tabBarIcon: tabIcon(MapPin), title: "Today's jobs" }} />
@@ -40,7 +40,7 @@ function Root() {
   const { ready, token } = useAuth();
   if (!ready) return <Loading />;
   return (
-    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.ink }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '600' }, headerShadowVisible: false, headerBackTitle: 'Back' }}>
+    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.heroBg }, headerTintColor: C.heroText, headerTitleStyle: { fontWeight: '600' }, headerShadowVisible: false, headerBackTitle: 'Back' }}>
       {!token ? (
         <Stack.Screen name="Login" component={Login} options={{ headerShown: false }} />
       ) : (
@@ -53,15 +53,27 @@ function Root() {
   );
 }
 
+function ThemedNav() {
+  const { scheme } = useTheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  return (
+    <NavigationContainer
+      theme={{ ...base, colors: { ...base.colors, background: C.bg, card: C.card, text: C.ink, border: C.line, primary: C.ink, notification: C.bad } }}
+    >
+      <StatusBar style={'light'} />
+      <Root />
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AuthProvider storageKey="drsolar_worker_token">
-        <NavigationContainer theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.navy } }}>
-          <StatusBar style="light" />
-          <Root />
-        </NavigationContainer>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider storageKey="drsolar_worker_token">
+          <ThemedNav />
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

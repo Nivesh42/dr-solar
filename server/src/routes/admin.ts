@@ -627,7 +627,7 @@ adminRouter.post(
 // Customer contact data leaves the system here, so only superadmins can see or download it.
 const superadminOnly: RequestHandler = (req, _res, next) => {
   one<any>(`SELECT admin_role FROM users WHERE id=$1 AND role='admin' AND active`, [req.user!.id])
-    .then((a) => next(a?.admin_role === 'superadmin' ? undefined : new HttpError(403, 'Only the owner (superadmin) can access partner data')))
+    .then((a) => next(a?.admin_role === 'superadmin' ? undefined : new HttpError(403, 'Only the owner (superadmin) can open this page')))
     .catch(next);
 };
 
