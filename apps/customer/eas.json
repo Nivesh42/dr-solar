@@ -17,7 +17,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://staging-api.drsolar.in"
+        "EXPO_PUBLIC_API_URL": "https://dr-solar-api-fm4b.onrender.com"
       }
     },
     "production": {
@@ -25,7 +25,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.drsolar.in"
+        "EXPO_PUBLIC_API_URL": "https://dr-solar-api-fm4b.onrender.com"
       }
     }
   },
