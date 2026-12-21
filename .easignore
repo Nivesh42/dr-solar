@@ -1,0 +1,19 @@
+# Files Expo's build service should NOT upload (used when building with EAS_NO_VCS=1,
+# needed because the folder path contains an apostrophe that breaks EAS's git copy).
+.git/
+node_modules/
+dist/
+.expo/
+web-build/
+storage/
+storage-test/
+*.log
+.env
+.claude/
+server/
+apps/dashboard/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
