@@ -70,7 +70,7 @@ export default function Account() {
         <T.h1>Account</T.h1>
         <Card>
           <T.label>Mobile</T.label>
-          <T.p style={{ marginBottom: 14, marginTop: 4 }}>{user?.phone ? `+91 ${user.phone}` : 'Not linked'}</T.p>
+          <T.p style={{ marginBottom: 14, marginTop: 4 }}>{user?.phone ? `+91 ${user.phone}${user.phone_verified === false ? ' (not verified)' : ''}` : 'Not linked'}</T.p>
           <Input label="Name" value={name} onChangeText={setName} />
           <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <Btn

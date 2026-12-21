@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { api, useAuth, useBusy, Btn, Input, T, C, SafeTop, Row } from '../kit';
 import { Sun } from 'lucide-react-native';
+import { googleIdToken, googleSignInAvailable } from '../googleSignIn';
+
+type AuthCfg = { demoMode: boolean; googleEnabled: boolean; googleClientId: string | null; smsEnabled: boolean };
 
 export default function Login() {
   const { signIn } = useAuth();
@@ -9,14 +12,19 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [demoOtp, setDemoOtp] = useState<string | null>(null);
-  const [authCfg, setAuthCfg] = useState<{ demoMode: boolean; googleEnabled: boolean }>({ demoMode: false, googleEnabled: false });
+  const [authCfg, setAuthCfg] = useState<AuthCfg>({ demoMode: false, googleEnabled: false, googleClientId: null, smsEnabled: true });
   const [google, setGoogle] = useState(false);
   const [gName, setGName] = useState('');
   const [gEmail, setGEmail] = useState('');
   const { busy, run } = useBusy();
 
   useEffect(() => {
-    api.get<any>('/auth/config').then((c) => setAuthCfg({ demoMode: !!c.demoMode, googleEnabled: !!c.googleEnabled })).catch(() => {});
+    api
+      .get<any>('/auth/config')
+      .then((c) =>
+        setAuthCfg({ demoMode: !!c.demoMode, googleEnabled: !!c.googleEnabled, googleClientId: c.googleClientId || null, smsEnabled: c.smsEnabled !== false }),
+      )
+      .catch(() => {});
   }, []);
 
   const requestOtp = () =>
@@ -37,13 +45,25 @@ export default function Login() {
       await signIn(r.token, r.user);
     });
 
+  // Real Google account picker in phone builds; a simple form stands in for it in the browser demo.
+  const canRealGoogle = googleSignInAvailable && !!authCfg.googleClientId;
+  const showGoogle = authCfg.googleEnabled && (canRealGoogle || authCfg.demoMode);
+  const googleFirst = showGoogle && !authCfg.smsEnabled;
   const onGooglePress = () => {
-    if (authCfg.demoMode) {
+    if (canRealGoogle) {
+      run(async () => {
+        const idToken = await googleIdToken(authCfg.googleClientId!);
+        if (!idToken) return; // picker closed
+        const r = await api.post('/auth/google', { idToken });
+        await signIn(r.token, r.user);
+      });
+    } else if (authCfg.demoMode) {
       setGoogle(true);
     } else {
-      Alert.alert('Google Sign-In', 'Use your 10-digit mobile OTP to log in, or install the EAS native build configured with Google OAuth.');
+      Alert.alert('Google Sign-In', 'Please log in with your mobile number.');
     }
   };
+  const googleButton = <Btn title="Continue with Google" kind={googleFirst ? 'primary' : 'ghost'} busy={busy && googleFirst} onPress={onGooglePress} />;
 
   return (
     <SafeTop bg={C.heroBg}>
@@ -59,7 +79,14 @@ export default function Login() {
           <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 20, borderWidth: 1, borderColor: C.heroLine }}>
             {!sent ? (
               <>
-                <T.h2>Log in with your mobile</T.h2>
+                {googleFirst && (
+                  <>
+                    <T.h2>Log in</T.h2>
+                    {googleButton}
+                    <Text style={{ textAlign: 'center', color: C.muted, marginVertical: 14 }}>or use your mobile number</Text>
+                  </>
+                )}
+                {!googleFirst && <T.h2>Log in with your mobile</T.h2>}
                 <Row style={{ alignItems: 'flex-start' }}>
                   <View style={{ paddingVertical: 13, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line, borderRadius: 10, backgroundColor: C.subtle }}>
                     <Text style={{ fontSize: 16, color: C.ink }}>+91</Text>
@@ -68,11 +95,11 @@ export default function Login() {
                     <Input placeholder="10-digit mobile number" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={setPhone} />
                   </View>
                 </Row>
-                <Btn title="Get OTP" kind="brand" busy={busy} disabled={phone.length !== 10} onPress={requestOtp} />
-                {authCfg.googleEnabled && (
+                <Btn title="Get OTP" kind={googleFirst ? 'ghost' : 'brand'} busy={busy && !googleFirst} disabled={phone.length !== 10} onPress={requestOtp} />
+                {showGoogle && !googleFirst && (
                   <>
                     <Text style={{ textAlign: 'center', color: C.muted, marginVertical: 14 }}>or</Text>
-                    <Btn title="Continue with Google" kind="ghost" onPress={onGooglePress} />
+                    {googleButton}
                   </>
                 )}
               </>

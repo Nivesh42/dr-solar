@@ -326,6 +326,15 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE sites ADD COLUMN IF NOT EXISTS monthly_bill INT;
     `,
   },
+  {
+    version: 8,
+    name: '008_unverified_phone',
+    up: /* sql */ `
+      -- Google sign-in users can add a contact number without an SMS check (phone_verified=false).
+      -- Whoever later proves that number with an SMS code takes it over.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT TRUE;
+    `,
+  },
 ];
 
 export async function runMigrations(migrations: Migration[] = MIGRATIONS): Promise<{ applied: string[]; currentVersion: number }> {

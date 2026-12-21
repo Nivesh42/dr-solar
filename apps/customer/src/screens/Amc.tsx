@@ -9,6 +9,7 @@ import { PaySheet } from './BookingDetail';
 export default function Amc() {
   const nav = useNavigation<any>();
   const { data, refresh, refreshing, reload } = useLoad<any[]>('/subscriptions');
+  const onlinePay = !!useLoad<any>('/catalog').data?.settings?.online_payments;
   const [paying, setPaying] = useState<any>(null);
   return (
     <SafeTop>
@@ -41,7 +42,12 @@ export default function Amc() {
                 <View style={{ height: 6, width: `${(100 * done) / s.visits.length}%`, backgroundColor: C.ink, borderRadius: 3 }} />
               </View>
               <T.muted style={{ marginTop: 4 }}>{done} of {s.visits.length} visits done</T.muted>
-              {s.payment_status !== 'paid' && <Btn small title={`Pay ${formatINR(s.price)} online`} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setPaying(s)} />}
+              {s.payment_status !== 'paid' &&
+                (onlinePay ? (
+                  <Btn small title={`Pay ${formatINR(s.price)} online`} style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setPaying(s)} />
+                ) : (
+                  <T.muted style={{ marginTop: 8 }}>Pay {formatINR(s.price)} to the technician by cash or UPI at your first visit.</T.muted>
+                ))}
               <Divider />
               {s.visits.map((v: any) => (
                 <Row key={v.id} style={{ justifyContent: 'space-between', paddingVertical: 8 }}>

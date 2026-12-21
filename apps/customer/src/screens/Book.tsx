@@ -10,6 +10,7 @@ export default function Book() {
   const nav = useNavigation<any>();
   const sites = useLoad<any[]>('/sites');
   const cat = useLoad<any>('/catalog');
+  const onlinePay = !!cat.data?.settings?.online_payments;
   const [siteId, setSiteId] = useState<number | null>(null);
   const [mode, setMode] = useState<'once' | 'amc'>('once');
   const [serviceId, setServiceId] = useState<number | null>(null);
@@ -132,8 +133,13 @@ export default function Book() {
             <Banknote size={18} color={C.ink} strokeWidth={1.75} />
             <Text style={{ fontWeight: '600', color: C.ink }}>Pay after service</Text>
           </Row>
-          <T.muted>Cash or UPI to the technician, or pay in the app after approving the final price.</T.muted>
+          <T.muted>
+            {onlinePay
+              ? 'Cash or UPI to the technician, or pay in the app after approving the final price.'
+              : 'Pay the technician by cash or UPI after the work is done.'}
+          </T.muted>
         </Pressable>
+        {onlinePay && (
         <Pressable onPress={() => setPay('online')} style={[opt(), pay === 'online' && optOn()]}>
           <Row style={{ marginBottom: 4 }}>
             <CreditCard size={18} color={C.ink} strokeWidth={1.75} />
@@ -147,6 +153,7 @@ export default function Book() {
               : 'UPI / card / netbanking via Razorpay once the final price is approved.'}
           </T.muted>
         </Pressable>
+        )}
         <Input label="Anything we should know? (optional)" value={notes} onChangeText={setNotes} placeholder="e.g. call before coming" />
       </Card>
 

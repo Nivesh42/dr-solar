@@ -11,6 +11,7 @@ export default function BookingDetail() {
   const { params } = useRoute<any>();
   const { data: b, reload, refresh, refreshing } = useLoad<any>(`/bookings/${params.id}`, 5000);
   const cat = useLoad<any>('/catalog');
+  const onlinePay = !!cat.data?.settings?.online_payments;
   const autoCompleteHours = cat.data?.settings?.auto_complete_hours ?? 48;
   const { busy, run } = useBusy();
   const [rating, setRating] = useState(0);
@@ -19,11 +20,11 @@ export default function BookingDetail() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [autoPayHandled, setAutoPayHandled] = useState(false);
   useEffect(() => {
-    if (params.autoPay && !autoPayHandled && b && (b.amount_due?.total || 0) > 0) {
+    if (params.autoPay && onlinePay && !autoPayHandled && b && (b.amount_due?.total || 0) > 0) {
       setAutoPayHandled(true);
       setPayOpen(true);
     }
-  }, [params.autoPay, autoPayHandled, b]);
+  }, [params.autoPay, onlinePay, autoPayHandled, b]);
   if (!b) return <Loading />;
 
   const act = async (fn: () => Promise<any>) => {
@@ -194,8 +195,14 @@ export default function BookingDetail() {
             <T.muted style={{ marginTop: 6 }}>
               Due now: {formatINR(due)}{b.amount_due.subscription ? ` (incl. AMC fee ${formatINR(b.amount_due.subscription)})` : ''}
             </T.muted>
-            <Btn title={`Pay ${formatINR(due)} online`} style={{ marginTop: 10 }} onPress={() => setPayOpen(true)} />
-            <T.muted style={{ marginTop: 6, textAlign: 'center' }}>or pay cash / UPI to the technician</T.muted>
+            {onlinePay ? (
+              <>
+                <Btn title={`Pay ${formatINR(due)} online`} style={{ marginTop: 10 }} onPress={() => setPayOpen(true)} />
+                <T.muted style={{ marginTop: 6, textAlign: 'center' }}>or pay cash / UPI to the technician</T.muted>
+              </>
+            ) : (
+              <T.muted style={{ marginTop: 6 }}>Pay the technician by cash or UPI.</T.muted>
+            )}
           </>
         )}
       </Card>

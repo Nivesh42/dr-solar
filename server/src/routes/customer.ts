@@ -7,6 +7,7 @@ import {
 } from '../lib.js';
 
 import { partnerConfig, setPartnerConsent } from '../partner.js';
+import { getRazorpayConfig } from '../payments.js';
 
 export const customerRouter = Router();
 const C = auth('customer');
@@ -150,6 +151,8 @@ customerRouter.get(
       demo_mode: DEMO_MODE,
       support_phone: await getSetting('support_phone'),
       auto_complete_hours: await getSetting('auto_complete_hours'),
+      // Apps hide "Pay online" until Razorpay keys are set (demo mode uses the simulated checkout).
+      online_payments: getRazorpayConfig().enabled || DEMO_MODE,
     },
     partner: await partnerConfig(),
   })),

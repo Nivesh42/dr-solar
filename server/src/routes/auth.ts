@@ -33,6 +33,19 @@ export function reviewLogin(): { phone: string; code: string } | null {
   return { phone, code };
 }
 
+/**
+ * A number typed in by a Google sign-in user without an SMS check is "unverified". It must never let
+ * anyone into that account, so whoever proves the number with an SMS code takes it over: the number is
+ * removed from the Google account (they can add another one) and the code-holder gets their own account.
+ */
+async function releaseUnverifiedPhone(phone: string, exceptUserId: number | null = null) {
+  await q(
+    `UPDATE users SET phone=NULL, phone_verified=true
+      WHERE role='customer' AND phone=$1 AND NOT phone_verified AND ($2::int IS NULL OR id<>$2)`,
+    [phone, exceptUserId],
+  );
+}
+
 function sanitizeUser(u: any) {
   if (!u) return null;
   const { password_hash: _ph, ...rest } = u;
@@ -101,6 +114,9 @@ authRouter.get(
       demoMode: DEMO_MODE,
       googleEnabled: clientIds.length > 0 || DEMO_MODE,
       googleClientId: clientIds[0] || null,
+      // Without an SMS provider, login codes are not delivered (only the reviewer number works),
+      // so the app shows Google sign-in first.
+      smsEnabled: DEMO_MODE || Boolean((process.env.MSG91_AUTH_KEY || '').trim()),
     };
   }),
 );
@@ -153,6 +169,7 @@ authRouter.post(
       const err = await verifyOtpTx(phone, role, req.body.code);
       if (err) return { err };
 
+      if (role === 'customer') await releaseUnverifiedPhone(phone);
       let u = await one<any>(`SELECT * FROM users WHERE role=$1 AND phone=$2`, [role, phone]);
       let created = false;
       if (!u) {
@@ -243,7 +260,7 @@ authRouter.get(
   '/me',
   auth(),
   h(async (req) =>
-    one(`SELECT id, role, phone, email, name, admin_role, partner_share, partner_prompted_at, created_at FROM users WHERE id=$1`, [req.user!.id]),
+    one(`SELECT id, role, phone, phone_verified, email, name, admin_role, partner_share, partner_prompted_at, created_at FROM users WHERE id=$1`, [req.user!.id]),
   ),
 );
 
@@ -347,7 +364,7 @@ authRouter.post(
   otpReqPhoneLimit,
   h(async (req) => {
     const phone = normPhone(req.body.phone);
-    const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [phone, req.user!.id]);
+    const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2 AND phone_verified`, [phone, req.user!.id]);
     if (clash) throw bad('This mobile number is already linked to another account');
     const code = otp(6);
     await tx(async () => {
@@ -380,9 +397,10 @@ authRouter.post(
     const outcome = await tx(async () => {
       const err = await verifyOtpTx(phone, 'phone_verify', req.body.code);
       if (err) return { err };
+      await releaseUnverifiedPhone(phone, req.user!.id);
       const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [phone, req.user!.id]);
       if (clash) return { err: bad('This mobile number is already linked to another account') };
-      const updated = await one(`UPDATE users SET phone=$2 WHERE id=$1 RETURNING id, role, phone, email, name, partner_share, partner_prompted_at`, [req.user!.id, phone]);
+      const updated = await one(`UPDATE users SET phone=$2, phone_verified=true WHERE id=$1 RETURNING phone_verified, id, role, phone, email, name, partner_share, partner_prompted_at`, [req.user!.id, phone]);
       return { err: null, user: updated };
     });
     if (outcome.err) throw outcome.err;
@@ -400,20 +418,27 @@ authRouter.patch(
     }
 
     const outcome = await tx(async () => {
-      const cur = await one<any>(`SELECT id, phone FROM users WHERE id=$1 FOR UPDATE`, [req.user!.id]);
+      const cur = await one<any>(`SELECT id, phone, phone_verified, google_id FROM users WHERE id=$1 FOR UPDATE`, [req.user!.id]);
       if (!cur) return { err: new HttpError(404, 'Account not found') };
 
       if (phone !== undefined && phone !== null && String(phone).trim() !== '') {
         const p = normPhone(phone);
-        if (p !== cur.phone) {
-          if (!phoneOtp) {
+        if (p !== cur.phone || !cur.phone_verified) {
+          if (phoneOtp) {
+            const err = await verifyOtpTx(p, 'phone_verify', phoneOtp);
+            if (err) return { err };
+            await releaseUnverifiedPhone(p, req.user!.id);
+            const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [p, req.user!.id]);
+            if (clash) return { err: bad('This mobile number is already linked to another account') };
+            await q(`UPDATE users SET phone=$2, phone_verified=true WHERE id=$1`, [req.user!.id, p]);
+          } else if (cur.google_id && (!cur.phone || !cur.phone_verified)) {
+            // Google sign-in users may add a contact number without an SMS code; it is stored as unverified.
+            const clash = await one(`SELECT id, phone_verified FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [p, req.user!.id]);
+            if (clash) return { err: bad('This mobile number already has a Dr Solar account. Log in with that number instead.') };
+            await q(`UPDATE users SET phone=$2, phone_verified=false WHERE id=$1`, [req.user!.id, p]);
+          } else {
             return { err: bad('Mobile number changes require OTP verification. Request an OTP via /api/auth/phone/request first.') };
           }
-          const err = await verifyOtpTx(p, 'phone_verify', phoneOtp);
-          if (err) return { err };
-          const clash = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND id<>$2`, [p, req.user!.id]);
-          if (clash) return { err: bad('This mobile number is already linked to another account') };
-          await q(`UPDATE users SET phone=$2 WHERE id=$1`, [req.user!.id, p]);
         }
       }
 
@@ -422,7 +447,7 @@ authRouter.patch(
         name ? String(name).trim() : null,
         email ? String(email).trim().toLowerCase() : null,
       ]);
-      const updated = await one(`SELECT id, role, phone, email, name, partner_share, partner_prompted_at FROM users WHERE id=$1`, [req.user!.id]);
+      const updated = await one(`SELECT id, role, phone, phone_verified, email, name, partner_share, partner_prompted_at FROM users WHERE id=$1`, [req.user!.id]);
       return { err: null, user: updated };
     });
 
