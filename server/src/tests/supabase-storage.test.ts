@@ -37,7 +37,8 @@ describe('Supabase Storage Adapter', () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].method, 'POST');
     assert.match(calls[0].url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/photos\/\d{4}-\d{2}\/.*\.png$/);
-    assert.equal(calls[0].headers['Authorization'], 'Bearer sb_secret_test_key');
+    assert.equal(calls[0].headers['apikey'], 'sb_secret_test_key');
+    assert.equal(calls[0].headers['Authorization'], undefined, 'new secret keys must not be sent as Bearer');
     assert.equal(calls[0].headers['Content-Type'], 'image/png');
     assert.match(saved.url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/public\/photos\/\d{4}-\d{2}\/.*\.png$/);
     assert.equal(isSafeUploadUrl(saved.url), true);
@@ -75,5 +76,19 @@ describe('Supabase Storage Adapter', () => {
         }),
       /SUPABASE_URL/,
     );
+  });
+
+  it('Sends legacy service_role JWT keys as both apikey and Bearer', async () => {
+    process.env.STORAGE_PROVIDER = 'supabase';
+    process.env.SUPABASE_URL = 'https://abc123.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiJ9.legacy.sig';
+    const calls: any[] = [];
+    setStorageFetchForTest(async (_url: any, init?: any) => {
+      calls.push(init?.headers || {});
+      return new Response('{}', { status: 200 });
+    });
+    await getStorage().delete('2026-12/x.png');
+    assert.equal(calls[0]['apikey'], 'eyJhbGciOiJIUzI1NiJ9.legacy.sig');
+    assert.equal(calls[0]['Authorization'], 'Bearer eyJhbGciOiJIUzI1NiJ9.legacy.sig');
   });
 });

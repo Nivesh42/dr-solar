@@ -77,6 +77,15 @@ class SupabaseStorageProvider implements StorageProvider {
   private readonly serviceKey: string;
   private readonly bucket: string;
 
+  /**
+   * New Supabase secret keys (sb_secret_...) are not JWTs and must go only in the apikey header.
+   * Legacy service_role JWTs (retiring in 2027) also need Authorization: Bearer.
+   */
+  private authHeaders(): Record<string, string> {
+    if (this.serviceKey.startsWith('sb_')) return { apikey: this.serviceKey };
+    return { Authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey };
+  }
+
   constructor(baseUrl: string, serviceKey: string, bucket: string) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.serviceKey = serviceKey;
@@ -95,8 +104,7 @@ class SupabaseStorageProvider implements StorageProvider {
     const res = await fetchImpl(uploadUrl, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${this.serviceKey}`,
-        apikey: this.serviceKey,
+        ...this.authHeaders(),
         'Content-Type': detected.mime,
         'cache-control': '31536000',
         'x-upsert': 'false',
@@ -120,8 +128,7 @@ class SupabaseStorageProvider implements StorageProvider {
     const res = await fetchImpl(delUrl, {
       method: 'DELETE',
       headers: {
-        Authorization: `Bearer ${this.serviceKey}`,
-        apikey: this.serviceKey,
+        ...this.authHeaders(),
       },
     });
     if (!res.ok && res.status !== 404) {
