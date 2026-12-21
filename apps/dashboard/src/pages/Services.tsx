@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { STAGE_STATUSES, STATUS_LABELS, formatINR } from '@shared';
 import { api } from '../api';
-import { useLoad, Modal, useAction } from '../ui';
+import { useLoad, Modal, useAction, ServiceIcon } from '../ui';
 
 export default function Services() {
   const { data, reload } = useLoad<any[]>('/admin/service-types');
@@ -24,7 +24,7 @@ export default function Services() {
           className="primary"
           onClick={() =>
             setEdit({
-              code: '', name: '', description: '', icon: '☀️', base_min: 300, base_max: 500, per_panel_min: 40, per_panel_max: 60, sort: 10, active: true,
+              code: '', name: '', description: '', icon: '', base_min: 300, base_max: 500, per_panel_min: 40, per_panel_max: 60, sort: 10, active: true,
               stages: [{ status: 'booked', label: 'Booked' }, { status: 'assigned', label: 'Technician assigned' }, { status: 'started', label: 'Started' }, { status: 'work_submitted', label: 'Done' }, { status: 'completed', label: 'Completed' }],
               checklist_text: '',
             })
@@ -37,7 +37,7 @@ export default function Services() {
         {data?.map((s) => (
           <div key={s.id} className="card" style={{ opacity: s.active ? 1 : 0.5 }}>
             <div className="spread">
-              <h2 style={{ margin: 0 }}>{s.icon} {s.name}</h2>
+              <h2 className="h-icon" style={{ margin: 0 }}><ServiceIcon code={s.code} /> {s.name}</h2>
               <button onClick={() => setEdit({ ...s, checklist_text: (s.checklist || []).join('\n') })}>Edit</button>
             </div>
             <div className="small muted" style={{ margin: '6px 0' }}>{s.description}</div>
@@ -51,8 +51,7 @@ export default function Services() {
       </div>
       {edit && (
         <Modal title={edit.id ? `Edit ${edit.name}` : 'New service'} onClose={() => setEdit(null)}>
-          <div className="grid g3">
-            <div className="field"><label className="f">Icon</label><input value={edit.icon} onChange={(e) => setEdit({ ...edit, icon: e.target.value })} /></div>
+          <div className="grid g2">
             <div className="field"><label className="f">Code</label><input value={edit.code} onChange={(e) => setEdit({ ...edit, code: e.target.value })} /></div>
             <div className="field"><label className="f">Sort</label><input type="number" value={edit.sort} onChange={(e) => setEdit({ ...edit, sort: Number(e.target.value) })} /></div>
           </div>

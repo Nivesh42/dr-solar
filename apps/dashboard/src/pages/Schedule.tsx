@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { STATUS_COLORS, SLOT_LABEL, type BookingStatus } from '@shared';
-import { useLoad } from '../ui';
+import { SLOT_LABEL } from '@shared';
+import { useLoad, ServiceIcon } from '../ui';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const shift = (d: string, n: number) => {
@@ -53,8 +53,8 @@ export default function Schedule() {
                   {list
                     .filter((j) => j.slot === s && (j.worker_id ?? null) === w.id)
                     .map((j) => (
-                      <div key={j.id} className="job" style={{ borderLeftColor: STATUS_COLORS[j.status as BookingStatus] }} onClick={() => nav('/bookings/' + j.id)}>
-                        <b>{j.code}</b> {j.service_icon}
+                      <div key={j.id} className="job" onClick={() => nav('/bookings/' + j.id)}>
+                        <b>{j.code}</b> <ServiceIcon code={j.service_code} />
                         <div className="muted">{j.customer_name} · {j.zone_name?.split(' ')[0]}</div>
                       </div>
                     ))}

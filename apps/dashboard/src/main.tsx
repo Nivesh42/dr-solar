@@ -1,9 +1,16 @@
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/ibm-plex-sans/700.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, NavLink, Route, Routes, Navigate } from 'react-router-dom';
 import './styles.css';
 import { api, getToken, setToken } from './api';
 import { ToastProvider, useLoad } from './ui';
+import {
+  CalendarDays, ClipboardList, Droplets, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
+} from 'lucide-react';
 import Overview from './pages/Overview';
 import Bookings from './pages/Bookings';
 import BookingDetail from './pages/BookingDetail';
@@ -47,7 +54,7 @@ function Login({ onDone }: { onDone: () => void }) {
         }}
       >
         <div className="logo" style={{ color: 'var(--ink)', padding: 0 }}>
-          <span>☀️</span> Dr Solar Admin
+          <span style={{ background: 'var(--ink)', color: '#fff' }}><Sun /></span> Dr Solar Admin
         </div>
         {err && <div className="err">{err}</div>}
         <div>
@@ -71,7 +78,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const { data: ov } = useLoad<any>('/admin/overview', [], 15000);
   const L = ({ to, icon, children, badge }: any) => (
     <NavLink to={to} end={to === '/'}>
-      <span>{icon}</span> {children}
+      {icon} {children}
       {badge ? <span className="badge">{badge}</span> : null}
     </NavLink>
   );
@@ -79,24 +86,24 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     <div className="shell">
       <nav className="side">
         <div className="logo">
-          <span>☀️</span> Dr Solar
+          <span><Sun /></span> Dr Solar
         </div>
-        <L to="/" icon="📊">Overview</L>
-        <L to="/bookings" icon="📋" badge={ov?.unassigned}>Bookings</L>
-        <L to="/schedule" icon="🗓️">Schedule</L>
-        <L to="/issues" icon="🚩" badge={ov?.open_issues}>Issues</L>
+        <L to="/" icon={<LayoutDashboard />}>Overview</L>
+        <L to="/bookings" icon={<ClipboardList />} badge={ov?.unassigned}>Bookings</L>
+        <L to="/schedule" icon={<CalendarDays />}>Schedule</L>
+        <L to="/issues" icon={<Flag />} badge={ov?.open_issues}>Issues</L>
         <div className="sec">People</div>
-        <L to="/customers" icon="👥">Customers</L>
-        <L to="/workers" icon="👷">Technicians</L>
-        <L to="/amc" icon="🔁">AMC subscriptions</L>
-        <L to="/payments" icon="💰">Payments</L>
-        <L to="/partner" icon="🤝">Partner data</L>
+        <L to="/customers" icon={<Users />}>Customers</L>
+        <L to="/workers" icon={<HardHat />}>Technicians</L>
+        <L to="/amc" icon={<Repeat />}>AMC subscriptions</L>
+        <L to="/payments" icon={<Wallet />}>Payments</L>
+        <L to="/partner" icon={<Handshake />}>Partner data</L>
         <div className="sec">Setup</div>
-        <L to="/services" icon="🧽">Services & stages</L>
-        <L to="/plans" icon="📦">AMC plans</L>
-        <L to="/zones" icon="📍">Zones & pincodes</L>
-        <L to="/settings" icon="⚙️">Settings</L>
-        <L to="/outbox" icon="📨">Message outbox</L>
+        <L to="/services" icon={<Droplets />}>Services & stages</L>
+        <L to="/plans" icon={<Package />}>AMC plans</L>
+        <L to="/zones" icon={<MapPin />}>Zones & pincodes</L>
+        <L to="/settings" icon={<SettingsIcon />}>Settings</L>
+        <L to="/outbox" icon={<Mail />}>Message outbox</L>
         <a
           href="#"
           onClick={(e) => {
@@ -106,7 +113,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           }}
           style={{ marginTop: 16 }}
         >
-          <span>🚪</span> Log out
+          <LogOut /> Log out
         </a>
       </nav>
       <main className="main">

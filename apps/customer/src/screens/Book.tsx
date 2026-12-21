@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { formatINR, formatDate, SLOT_LABEL } from '@shared';
-import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Chip, C, Loading } from '../kit';
+import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Chip, C, Loading, ServiceIcon, IconText } from '../kit';
+import { Banknote, Calendar, CreditCard, House, Info, Repeat } from 'lucide-react-native';
 import SlotGrid from '../SlotGrid';
 
 export default function Book() {
@@ -49,8 +50,8 @@ export default function Book() {
 
   const Step = ({ n, title }: { n: number; title: string }) => (
     <Row style={{ marginBottom: 10 }}>
-      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#fff', fontWeight: '800' }}>{n}</Text>
+      <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: C.ink, fontWeight: '600', fontSize: 12.5 }}>{n}</Text>
       </View>
       <T.h2 style={{ marginBottom: 0 }}>{title}</T.h2>
     </Row>
@@ -88,8 +89,11 @@ export default function Book() {
               return (
                 <Pressable key={s.id} onPress={() => setServiceId(s.id)} style={[opt, on && optOn]}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{s.icon} {s.name}</Text>
-                    {r && <Text style={{ fontWeight: '800', color: C.brandDark }}>{r.min === r.max ? formatINR(r.min) : `${formatINR(r.min)}–${formatINR(r.max)}`}</Text>}
+                    <Row style={{ flex: 1 }}>
+                      <ServiceIcon code={s.code} />
+                      <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink, flexShrink: 1 }}>{s.name}</Text>
+                    </Row>
+                    {r && <Text style={{ fontWeight: '600', color: C.ink }}>{r.min === r.max ? formatINR(r.min) : `${formatINR(r.min)}–${formatINR(r.max)}`}</Text>}
                   </Row>
                   <T.muted style={{ marginTop: 4 }}>{s.description}</T.muted>
                 </Pressable>
@@ -100,17 +104,17 @@ export default function Book() {
               return (
                 <Pressable key={p.id} onPress={() => setPlanId(p.id)} style={[opt, on && optOn]}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{p.name}</Text>
-                    <Text style={{ fontWeight: '800', color: C.brandDark }}>{formatINR(planPrice(p.id))}/yr</Text>
+                    <Text style={{ fontWeight: '600', fontSize: 15.5, flex: 1, color: C.ink }}>{p.name}</Text>
+                    <Text style={{ fontWeight: '600', color: C.ink }}>{formatINR(planPrice(p.id))}/yr</Text>
                   </Row>
                   <T.muted style={{ marginTop: 4 }}>{p.description}</T.muted>
                 </Pressable>
               );
             })}
         {mode === 'once' ? (
-          <T.muted style={{ marginTop: 6 }}>💡 Rough estimate for {site?.panel_count} panels. Final price is confirmed by the technician on site — you approve it in the app before work starts.</T.muted>
+          <IconText icon={Info} muted style={{ marginTop: 6 }}>Rough estimate for {site?.panel_count} panels. Final price is confirmed by the technician on site — you approve it in the app before work starts.</IconText>
         ) : (
-          <T.muted style={{ marginTop: 6 }}>💡 All visits are pre-scheduled through the year. You pick the date for each visit. Parts (if needed) are charged separately with your approval.</T.muted>
+          <IconText icon={Info} muted style={{ marginTop: 6 }}>All visits are pre-scheduled through the year. You pick the date for each visit. Parts (if needed) are charged separately with your approval.</IconText>
         )}
       </Card>
 
@@ -124,11 +128,17 @@ export default function Book() {
       <Card>
         <Step n={4} title="Payment" />
         <Pressable onPress={() => setPay('later')} style={[opt, pay === 'later' && optOn]}>
-          <Text style={{ fontWeight: '700' }}>💵 Pay after service</Text>
+          <Row style={{ marginBottom: 4 }}>
+            <Banknote size={18} color={C.ink} strokeWidth={1.75} />
+            <Text style={{ fontWeight: '600', color: C.ink }}>Pay after service</Text>
+          </Row>
           <T.muted>Cash or UPI to the technician, or pay in the app after approving the final price.</T.muted>
         </Pressable>
         <Pressable onPress={() => setPay('online')} style={[opt, pay === 'online' && optOn]}>
-          <Text style={{ fontWeight: '700' }}>💳 Pay online {mode === 'amc' ? 'now' : 'in app'}</Text>
+          <Row style={{ marginBottom: 4 }}>
+            <CreditCard size={18} color={C.ink} strokeWidth={1.75} />
+            <Text style={{ fontWeight: '600', color: C.ink }}>Pay online {mode === 'amc' ? 'now' : 'in app'}</Text>
+          </Row>
           <T.muted>
             {mode === 'amc'
               ? planId
@@ -141,11 +151,18 @@ export default function Book() {
       </Card>
 
       {ready && (
-        <Card style={{ backgroundColor: '#FFFBEB', borderColor: C.brand }}>
-          <T.h2>Summary</T.h2>
-          <T.p>{mode === 'once' ? `${svc?.icon} ${svc?.name}` : `🔁 ${plan?.name}`}</T.p>
-          <T.p>📅 {formatDate(when.date)} · {SLOT_LABEL(when.slot)}</T.p>
-          <T.p>🏠 {site?.label} – {site?.address}</T.p>
+        <Card style={{ backgroundColor: C.subtle }}>
+          <T.label style={{ marginBottom: 6 }}>Summary</T.label>
+          {mode === 'once' ? (
+            <Row>
+              <ServiceIcon code={svc?.code} size={16} />
+              <T.p style={{ fontWeight: '600' }}>{svc?.name}</T.p>
+            </Row>
+          ) : (
+            <IconText icon={Repeat}>{plan?.name}</IconText>
+          )}
+          <IconText icon={Calendar}>{formatDate(when.date)} · {SLOT_LABEL(when.slot)}</IconText>
+          <IconText icon={House}>{site?.label} – {site?.address}</IconText>
         </Card>
       )}
       <Btn title={mode === 'amc' && pay === 'online' ? 'Pay & activate AMC' : 'Confirm booking'} kind="brand" busy={busy} disabled={!ready} onPress={confirm} />
@@ -153,8 +170,8 @@ export default function Book() {
   );
 }
 
-const seg = { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, backgroundColor: '#fff' };
-const segOn = { backgroundColor: C.navy, borderColor: C.navy };
-const segT = { fontWeight: '700' as const, color: C.ink };
-const opt = { borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 14, marginBottom: 10, backgroundColor: '#fff' };
-const optOn = { borderColor: C.brand, borderWidth: 2, backgroundColor: '#FFFBEB' };
+const seg = { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: C.line, alignItems: 'center' as const, backgroundColor: C.card };
+const segOn = { backgroundColor: C.ink, borderColor: C.ink };
+const segT = { fontWeight: '600' as const, color: C.ink };
+const opt = { borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 14, marginBottom: 10, backgroundColor: C.card };
+const optOn = { borderColor: C.ink, borderWidth: 1.5, backgroundColor: C.subtle };

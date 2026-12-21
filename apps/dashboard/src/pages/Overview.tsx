@@ -1,6 +1,7 @@
 import { useNavigate, Link } from 'react-router-dom';
 import { formatINR } from '@shared';
-import { useLoad, StatusPill, When, Stars, Empty } from '../ui';
+import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon } from '../ui';
+import { Bell, Calendar, Star, TriangleAlert } from 'lucide-react';
 
 export default function Overview() {
   const { data: o } = useLoad<any>('/admin/overview', [], 10000);
@@ -15,7 +16,7 @@ export default function Overview() {
   return (
     <div className="stack">
       <div className="topbar">
-        <h1>Good day 👋</h1>
+        <h1>Good day</h1>
         <span className="muted small">Auto-refreshes every 10s</span>
       </div>
       <div className="grid g4">
@@ -26,12 +27,12 @@ export default function Overview() {
         <Stat l="Revenue this month" v={formatINR(o.this_month)} to="/payments" />
         <Stat l="Cash with technicians" v={formatINR(o.cash_with_workers)} to="/workers" />
         <Stat l="Active AMCs" v={o.active_amc} to="/amc" />
-        <Stat l="Avg rating" v={o.avg_rating ? `${o.avg_rating} ★` : '—'} />
+        <Stat l="Avg rating" v={o.avg_rating ? `${o.avg_rating} / 5` : '—'} />
       </div>
       <div className="grid g2">
         <div className="card">
           <div className="spread">
-            <h2>⚠️ Waiting for a technician</h2>
+            <h2 className="h-icon"><TriangleAlert className="i" /> Waiting for a technician</h2>
             <Link to="/bookings?status=unassigned" className="small">View all</Link>
           </div>
           {o.unassigned_list.length ? (
@@ -39,7 +40,7 @@ export default function Overview() {
               <tbody>
                 {o.unassigned_list.map((b: any) => (
                   <tr key={b.id} className="click" onClick={() => nav('/bookings/' + b.id)}>
-                    <td><b>{b.code}</b><div className="muted small">{b.service_icon} {b.service_name}</div></td>
+                    <td><b>{b.code}</b><div className="muted small h-icon" style={{ gap: 5 }}><ServiceIcon code={b.service_code} /> {b.service_name}</div></td>
                     <td><When date={b.date} slot={b.slot} /><div className="muted small">{b.zone_name}</div></td>
                     <td><button className="brand">Assign →</button></td>
                   </tr>
@@ -47,11 +48,11 @@ export default function Overview() {
               </tbody>
             </table>
           ) : (
-            <Empty>All bookings have a technician 🎉</Empty>
+            <Empty>All bookings have a technician</Empty>
           )}
         </div>
         <div className="card">
-          <h2>🔔 Recent alerts</h2>
+          <h2 className="h-icon"><Bell className="i" /> Recent alerts</h2>
           {o.alerts.map((a: any) => (
             <div key={a.id} className="msg">
               <b className="small">{a.title}</b>
@@ -62,7 +63,7 @@ export default function Overview() {
       </div>
       <div className="grid g2">
         <div className="card">
-          <h2>📅 Today's jobs</h2>
+          <h2 className="h-icon"><Calendar className="i" /> Today's jobs</h2>
           {o.today.length ? (
             <table>
               <tbody>
@@ -80,7 +81,7 @@ export default function Overview() {
           )}
         </div>
         <div className="card">
-          <h2>⭐ Low ratings</h2>
+          <h2 className="h-icon"><Star className="i" /> Low ratings</h2>
           {o.low_ratings.length ? (
             <table>
               <tbody>

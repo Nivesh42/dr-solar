@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import { formatDate, formatINR, SLOT_LABEL } from '@shared';
-import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C } from '../kit';
+import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C, ServiceIcon, IconText, Notice, Stars, TickBox } from '../kit';
+import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, Navigation, PartyPopper, Phone, Plus, Receipt, Send, Smartphone, Sun, Truck, UserRound, Wallet, X } from 'lucide-react-native';
 
 const WORKING = ['started', 'in_progress', 'quote_pending'];
 
@@ -121,15 +122,15 @@ export default function JobDetail() {
   const photoBlock = (kind: 'before' | 'after', title: string) => (
     <Card key={kind}>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T.h2>{title}</T.h2>
+        <T.h2 icon={Camera} style={{ marginBottom: 0 }}>{title}</T.h2>
         <T.muted>{(kind === 'before' ? j.before_photos : j.after_photos).length} photo(s)</T.muted>
       </Row>
       <PhotoStrip urls={kind === 'before' ? j.before_photos : j.after_photos} onRemove={working ? (u) => removePhoto(kind, u) : undefined} />
       {working && (
         <Row style={{ marginTop: 10, flexWrap: 'wrap' }}>
-          <Btn small title={uploading === kind ? 'Uploading…' : '📸 Take photo'} busy={uploading === kind} onPress={() => addPhotos(kind, 'camera')} />
-          <Btn small kind="ghost" title="🖼️ Gallery" disabled={!!uploading} onPress={() => addPhotos(kind, 'library')} />
-          {demoMode && <Btn small kind="ghost" title="🧪 Sample photo (demo)" disabled={!!uploading} onPress={() => addPhotos(kind, 'sample')} />}
+          <Btn small icon={Camera} title={uploading === kind ? 'Uploading…' : 'Take photo'} busy={uploading === kind} onPress={() => addPhotos(kind, 'camera')} />
+          <Btn small kind="ghost" icon={ImageIcon} title="Gallery" disabled={!!uploading} onPress={() => addPhotos(kind, 'library')} />
+          {demoMode && <Btn small kind="ghost" icon={FlaskConical} title="Sample photo (demo)" disabled={!!uploading} onPress={() => addPhotos(kind, 'sample')} />}
         </Row>
       )}
     </Card>
@@ -139,10 +140,13 @@ export default function JobDetail() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={{ fontWeight: '900', fontSize: 20, flex: 1 }}>{j.service_icon} {j.service_name}</Text>
+          <Row style={{ flex: 1 }}>
+            <ServiceIcon code={j.service_code} size={20} />
+            <Text style={{ fontWeight: '600', fontSize: 19, color: C.ink, flexShrink: 1, letterSpacing: -0.2 }}>{j.service_name}</Text>
+          </Row>
           <Pill status={j.status} />
         </Row>
-        <T.muted>
+        <T.muted style={{ marginTop: 6 }}>
           {j.code} · {formatDate(j.date)} · {SLOT_LABEL(j.slot)}
           {j.plan_name ? ` · AMC visit ${j.visit_no}` : ''}
           {j.is_redo ? ' · FREE REDO' : ''}
@@ -150,45 +154,52 @@ export default function JobDetail() {
       </Card>
 
       <Card>
-        <T.h2>👤 {j.customer_name}</T.h2>
+        <T.h2 icon={UserRound}>{j.customer_name}</T.h2>
         <T.p>{j.address} – {j.pincode}</T.p>
         <Row style={{ marginTop: 12 }}>
-          <Btn small kind="ghost" title="📞 Call" onPress={() => Linking.openURL(`tel:${j.customer_phone}`)} />
-          <Btn small kind="ghost" title="🧭 Navigate" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${j.address} ${j.pincode}`)}`)} />
+          <Btn small kind="ghost" icon={Phone} title="Call" onPress={() => Linking.openURL(`tel:${j.customer_phone}`)} />
+          <Btn small kind="ghost" icon={Navigation} title="Navigate" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${j.address} ${j.pincode}`)}`)} />
         </Row>
         <Divider />
-        <T.p>☀️ {Number(j.system_kw)} kW · {j.panel_count} panels</T.p>
-        <T.muted>{j.panel_brand} panels · {j.inverter_brand} inverter</T.muted>
-        <T.muted>{j.roof_type} · {j.roof_height} · water {j.water_available ? 'available ✅' : 'NOT available – carry water ⚠️'}</T.muted>
-        {j.customer_notes && <T.p style={{ marginTop: 6 }}>📝 {j.customer_notes}</T.p>}
+        <IconText icon={Sun}>{Number(j.system_kw)} kW · {j.panel_count} panels</IconText>
+        <T.muted style={{ marginTop: 4 }}>{j.panel_brand} panels · {j.inverter_brand} inverter</T.muted>
+        <T.muted>{j.roof_type} · {j.roof_height}</T.muted>
+        <Row style={{ marginTop: 6, gap: 6 }}>
+          {j.water_available ? <Droplet size={15} color={C.text2} strokeWidth={1.75} /> : <CircleAlert size={15} color={C.bad} strokeWidth={2} />}
+          <Text style={{ color: j.water_available ? C.text2 : C.bad, fontWeight: j.water_available ? '400' : '600' }}>
+            {j.water_available ? 'Water available on site' : 'No water on site – carry water'}
+          </Text>
+        </Row>
+        {j.customer_notes && <IconText icon={FileText} style={{ marginTop: 6 }}>{j.customer_notes}</IconText>}
         {j.site_photos?.length > 0 && <View style={{ marginTop: 8 }}><PhotoStrip urls={j.site_photos} size={70} /></View>}
       </Card>
 
       {/* ---------- before arrival ---------- */}
-      {j.status === 'assigned' && <Btn title="🚐 I'm on my way" kind="brand" busy={busy} style={{ marginBottom: 12 }} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/on-the-way`))} />}
+      {j.status === 'assigned' && <Btn title="I'm on my way" icon={Truck} kind="brand" busy={busy} style={{ marginBottom: 12 }} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/on-the-way`))} />}
       {['assigned', 'on_the_way'].includes(j.status) && (
-        <Card style={{ borderColor: C.navy, borderWidth: 2 }}>
-          <T.h2>🔐 Start job</T.h2>
-          <T.muted style={{ marginBottom: 10 }}>Ask the customer for the 4-digit OTP shown in their Dr Solar app.</T.muted>
+        <Card style={{ borderColor: C.ink, borderWidth: 1.5 }}>
+          <T.h2 icon={KeyRound}>Start job</T.h2>
+          <T.muted style={{ marginBottom: 10 }}>Ask the customer for the 4-digit code shown in their Dr Solar app.</T.muted>
           <TextInput
             value={otp}
             onChangeText={setOtp}
             keyboardType="number-pad"
             maxLength={4}
             placeholder="• • • •"
-            style={{ fontSize: 34, letterSpacing: 18, textAlign: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 14, paddingVertical: 10, marginBottom: 12 }}
+            placeholderTextColor={C.faint}
+            style={{ fontSize: 32, letterSpacing: 18, textAlign: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingVertical: 10, marginBottom: 12, color: C.ink, fontWeight: '600' }}
           />
-          <Btn title="Verify OTP & start" busy={busy} disabled={otp.length !== 4} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/start`, { otp }))} />
+          <Btn title="Verify code & start" busy={busy} disabled={otp.length !== 4} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/start`, { otp }))} />
         </Card>
       )}
 
       {/* ---------- working ---------- */}
-      {working && photoBlock('before', '📷 Before photos')}
+      {working && photoBlock('before', 'Before photos')}
 
       {working && (needsQuote || editQuote || (isAmc && j.status !== 'quote_pending')) && j.status !== 'quote_pending' && (
-        <Card style={needsQuote ? { borderColor: '#EC4899', borderWidth: 2 } : undefined}>
-          <T.h2>{isAmc ? '➕ Extra charges (parts etc.)' : '🧾 Final price'}</T.h2>
-          {j.quote_status === 'rejected' && <Text style={{ color: C.bad, marginBottom: 8, fontWeight: '700' }}>Customer rejected the last quote. Discuss and revise, or call the office.</Text>}
+        <Card style={needsQuote ? { borderColor: C.ink, borderWidth: 1.5 } : undefined}>
+          <T.h2 icon={isAmc ? Plus : Receipt}>{isAmc ? 'Extra charges (parts etc.)' : 'Final price'}</T.h2>
+          {j.quote_status === 'rejected' && <Text style={{ color: C.bad, marginBottom: 8, fontWeight: '600' }}>Customer rejected the last quote. Discuss and revise, or call the office.</Text>}
           {!isAmc && <T.muted style={{ marginBottom: 8 }}>Estimate shown to customer: {formatINR(j.estimate_min)}–{formatINR(j.estimate_max)}</T.muted>}
           {isAmc && !editQuote ? (
             <Btn small kind="ghost" title="Add extra charge" style={{ alignSelf: 'flex-start' }} onPress={() => setEditQuote(true)} />
@@ -202,17 +213,20 @@ export default function JobDetail() {
                   <View style={{ flex: 1.3 }}>
                     <Input placeholder="₹" keyboardType="number-pad" value={it.amount} onChangeText={(v) => setItems(items.map((x, k) => (k === i ? { ...x, amount: v } : x)))} />
                   </View>
-                  <Pressable onPress={() => setItems(items.filter((_, k) => k !== i))} style={{ paddingTop: 14 }}>
-                    <Text style={{ fontSize: 18 }}>✕</Text>
+                  <Pressable onPress={() => setItems(items.filter((_, k) => k !== i))} style={{ paddingTop: 14 }} accessibilityLabel="Remove line" hitSlop={8}>
+                    <X size={18} color={C.muted} />
                   </Pressable>
                 </Row>
               ))}
-              <Pressable onPress={() => setItems([...items, { label: '', amount: '' }])}>
-                <Text style={{ color: C.blue, fontWeight: '700', marginBottom: 12 }}>+ Add line</Text>
+              <Pressable onPress={() => setItems([...items, { label: '', amount: '' }])} style={{ marginBottom: 12, alignSelf: 'flex-start' }}>
+                <Row style={{ gap: 4 }}>
+                  <Plus size={15} color={C.ink} strokeWidth={2} />
+                  <Text style={{ color: C.ink, fontWeight: '600' }}>Add line</Text>
+                </Row>
               </Pressable>
-              <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-                <Text style={{ fontWeight: '800', fontSize: 16 }}>Total</Text>
-                <Text style={{ fontWeight: '900', fontSize: 20 }}>{formatINR(quoteTotal)}</Text>
+              <Row style={{ justifyContent: 'space-between', marginBottom: 12, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12 }}>
+                <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink }}>Total</Text>
+                <Text style={{ fontWeight: '700', fontSize: 20, color: C.ink }}>{formatINR(quoteTotal)}</Text>
               </Row>
               <Btn title="Send to customer for approval" kind="brand" busy={busy} disabled={quoteTotal <= 0} onPress={sendQuote} />
             </>
@@ -221,8 +235,8 @@ export default function JobDetail() {
       )}
 
       {j.status === 'quote_pending' && (
-        <Card style={{ backgroundColor: '#FDF2F8', borderColor: '#F9A8D4' }}>
-          <T.h2>⏳ Waiting for customer approval</T.h2>
+        <Card style={{ backgroundColor: C.subtle }}>
+          <T.h2 icon={Hourglass}>Waiting for customer approval</T.h2>
           <T.p>Quote of {formatINR(j.final_amount)} sent. Ask the customer to approve it in their app – this screen updates automatically.</T.p>
           <Btn small kind="ghost" title="Edit quote" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setEditQuote(true)} />
           {editQuote && <T.muted style={{ marginTop: 6 }}>Re-sending will replace the pending quote.</T.muted>}
@@ -240,20 +254,18 @@ export default function JobDetail() {
         </Card>
       )}
       {j.quote_status === 'approved' && j.quote_items?.length > 0 && working && (
-        <Card style={{ backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }}>
-          <Text style={{ fontWeight: '800', color: '#166534' }}>✅ Customer approved {formatINR(j.final_amount)}</Text>
-        </Card>
+        <Notice icon={CircleCheck} tone="ok" title={`Customer approved ${formatINR(j.final_amount)}`} />
       )}
 
       {working && (j.checklist || []).length > 0 && (
         <Card>
-          <T.h2>✅ Checklist</T.h2>
+          <T.h2 icon={ListChecks}>Checklist</T.h2>
           {j.checklist.map((c: string) => (
             <Pressable key={c} onPress={() => toggleCheck(c)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9 }}>
-              <View style={{ width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: checks[c] ? C.ok : '#CBD5E1', backgroundColor: checks[c] ? C.ok : '#fff', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                {checks[c] && <Text style={{ color: '#fff', fontWeight: '900' }}>✓</Text>}
+              <View style={{ marginRight: 12 }}>
+                <TickBox on={!!checks[c]} size={24} />
               </View>
-              <Text style={{ fontSize: 15, flex: 1 }}>{c}</Text>
+              <Text style={{ fontSize: 15, flex: 1, color: C.ink }}>{c}</Text>
             </Pressable>
           ))}
           <Input
@@ -269,16 +281,19 @@ export default function JobDetail() {
         </Card>
       )}
 
-      {working && photoBlock('after', '📷 After photos')}
+      {working && photoBlock('after', 'After photos')}
 
       {working && (
-        <Card style={{ borderColor: missing.length ? C.line : C.ok, borderWidth: missing.length ? 1 : 2 }}>
-          <T.h2>📤 Submit work</T.h2>
+        <Card style={{ borderColor: missing.length ? C.line : C.ink, borderWidth: missing.length ? 1 : 1.5 }}>
+          <T.h2 icon={Send}>Submit work</T.h2>
           {missing.length > 0 ? (
             <>
               <T.muted style={{ marginBottom: 6 }}>Before you can submit:</T.muted>
               {missing.map((m) => (
-                <Text key={m} style={{ color: C.bad, fontSize: 15, marginBottom: 4 }}>• {m}</Text>
+                <Row key={m} style={{ marginBottom: 4, gap: 6 }}>
+                  <CircleAlert size={14} color={C.bad} strokeWidth={2} />
+                  <Text style={{ color: C.bad, fontSize: 14.5, flex: 1 }}>{m}</Text>
+                </Row>
               ))}
             </>
           ) : (
@@ -299,7 +314,7 @@ export default function JobDetail() {
             }
           />
           <T.muted style={{ marginTop: 8, textAlign: 'center' }}>
-            {lastPay ? `💳 ${paidText}` : due > 0 ? `Payment of ${formatINR(due)} is collected after you submit.` : ''}
+            {lastPay ? paidText : due > 0 ? `Payment of ${formatINR(due)} is collected after you submit.` : ''}
           </T.muted>
         </Card>
       )}
@@ -307,15 +322,16 @@ export default function JobDetail() {
       {/* ---------- after submission ---------- */}
       {['work_submitted', 'completed', 'issue_raised'].includes(j.status) && (
         <>
-          <Card style={{ backgroundColor: '#F0FDF4', borderColor: '#86EFAC' }}>
-            <Text style={{ fontWeight: '800', fontSize: 16, color: '#166534' }}>
-              {j.status === 'completed' ? '🎉 Job completed' : j.status === 'issue_raised' ? '🚩 Customer raised an issue' : '✅ Work submitted – waiting for customer review'}
-            </Text>
-            {j.rating && <Text style={{ fontSize: 22, color: C.brand, marginTop: 6 }}>{'★'.repeat(j.rating)}<Text style={{ color: C.line }}>{'★'.repeat(5 - j.rating)}</Text></Text>}
-            {j.review && <T.p>“{j.review}”</T.p>}
-          </Card>
+          <Notice
+            icon={j.status === 'completed' ? PartyPopper : j.status === 'issue_raised' ? Flag : CircleCheck}
+            tone={j.status === 'issue_raised' ? 'bad' : 'ok'}
+            title={j.status === 'completed' ? 'Job completed' : j.status === 'issue_raised' ? 'Customer raised an issue' : 'Work submitted – waiting for customer review'}
+          >
+            {j.rating ? <View style={{ marginTop: 8 }}><Stars value={j.rating} size={18} /></View> : null}
+            {j.review ? <T.p style={{ marginTop: 6 }}>“{j.review}”</T.p> : null}
+          </Notice>
           <Card>
-            <T.h2>📷 Before / After</T.h2>
+            <T.h2 icon={Camera}>Before / After</T.h2>
             <PhotoStrip urls={j.before_photos} />
             <View style={{ height: 8 }} />
             <PhotoStrip urls={j.after_photos} />
@@ -325,20 +341,23 @@ export default function JobDetail() {
 
       {['work_submitted', 'completed', 'issue_raised'].includes(j.status) && (
         <Card>
-          <T.h2>💰 Payment</T.h2>
+          <T.h2 icon={Wallet}>Payment</T.h2>
           {due > 0 ? (
             <>
-              <Text style={{ fontSize: 28, fontWeight: '900' }}>{formatINR(due)}</Text>
+              <Text style={{ fontSize: 28, fontWeight: '700', color: C.ink, letterSpacing: -0.5 }}>{formatINR(due)}</Text>
               <T.muted style={{ marginBottom: 12 }}>
                 to collect{j.amount_due.subscription ? ` (incl. AMC fee ${formatINR(j.amount_due.subscription)})` : ''} · or the customer can pay in their app
               </T.muted>
               <Row>
-                <Btn title="💵 Cash received" kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} in cash?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'cash' })))} />
-                <Btn title="📱 UPI received" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} by UPI?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'upi' })))} />
+                <Btn title="Cash received" icon={Banknote} kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} in cash?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'cash' })))} />
+                <Btn title="UPI received" icon={Smartphone} kind="ghost" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} by UPI?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'upi' })))} />
               </Row>
             </>
           ) : (
-            <Text style={{ color: C.ok, fontWeight: '700' }}>{lastPay ? `✅ ${paidText}` : isAmc ? '✅ Covered by AMC' : 'Nothing due'}</Text>
+            <Row style={{ gap: 6 }}>
+              {(lastPay || isAmc) && <CircleCheck size={16} color={C.ok} strokeWidth={2} />}
+              <Text style={{ color: lastPay || isAmc ? C.ok : C.muted, fontWeight: '600', flex: 1 }}>{lastPay ? paidText : isAmc ? 'Covered by AMC' : 'Nothing due'}</Text>
+            </Row>
           )}
         </Card>
       )}

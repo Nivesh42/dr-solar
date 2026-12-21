@@ -3,8 +3,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Text } from 'react-native';
-import { AuthProvider, useAuth, Loading, C } from './src/kit';
+import { CalendarDays, CircleCheck, MapPin, UserRound } from 'lucide-react-native';
+import { AuthProvider, useAuth, Loading, C, tabIcon } from './src/kit';
 import Login from './src/screens/Login';
 import Jobs from './src/screens/Jobs';
 import JobDetail from './src/screens/JobDetail';
@@ -12,15 +12,26 @@ import Earnings from './src/screens/Earnings';
 
 const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
-const icon = (e: string) => ({ focused }: { focused: boolean }) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>{e}</Text>;
+
 
 function MainTabs() {
   return (
-    <Tabs.Navigator screenOptions={{ headerStyle: { backgroundColor: C.navy }, headerTintColor: '#fff', tabBarActiveTintColor: C.navy, tabBarLabelStyle: { fontSize: 12, fontWeight: '600' } }}>
-      <Tabs.Screen name="Today" component={Jobs} initialParams={{ scope: 'today' }} options={{ tabBarIcon: icon('📍'), title: "Today's jobs" }} />
-      <Tabs.Screen name="Upcoming" component={Jobs} initialParams={{ scope: 'upcoming' }} options={{ tabBarIcon: icon('🗓️') }} />
-      <Tabs.Screen name="Done" component={Jobs} initialParams={{ scope: 'done' }} options={{ tabBarIcon: icon('✅'), title: 'Completed' }} />
-      <Tabs.Screen name="Earnings" component={Earnings} options={{ tabBarIcon: icon('💰'), title: 'Me' }} />
+    <Tabs.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: C.ink },
+        headerTintColor: '#fff',
+        headerTitleStyle: { fontWeight: '600' },
+        headerShadowVisible: false,
+        tabBarActiveTintColor: C.ink,
+        tabBarInactiveTintColor: C.faint,
+        tabBarLabelStyle: { fontSize: 11.5, fontWeight: '500' },
+        tabBarStyle: { borderTopColor: C.line },
+      }}
+    >
+      <Tabs.Screen name="Today" component={Jobs} initialParams={{ scope: 'today' }} options={{ tabBarIcon: tabIcon(MapPin), title: "Today's jobs" }} />
+      <Tabs.Screen name="Upcoming" component={Jobs} initialParams={{ scope: 'upcoming' }} options={{ tabBarIcon: tabIcon(CalendarDays) }} />
+      <Tabs.Screen name="Done" component={Jobs} initialParams={{ scope: 'done' }} options={{ tabBarIcon: tabIcon(CircleCheck), title: 'Completed' }} />
+      <Tabs.Screen name="Earnings" component={Earnings} options={{ tabBarIcon: tabIcon(UserRound), title: 'Me' }} />
     </Tabs.Navigator>
   );
 }
@@ -29,7 +40,7 @@ function Root() {
   const { ready, token } = useAuth();
   if (!ready) return <Loading />;
   return (
-    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.navy }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '700' }, headerBackTitle: 'Back' }}>
+    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: C.ink }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '600' }, headerShadowVisible: false, headerBackTitle: 'Back' }}>
       {!token ? (
         <Stack.Screen name="Login" component={Login} options={{ headerShown: false }} />
       ) : (

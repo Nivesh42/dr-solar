@@ -412,7 +412,7 @@ export const BOOKING_LIST_SQL = `
   SELECT b.id, b.code, b.date, b.slot, b.status, b.due_date, b.visit_no, b.final_amount, b.estimate_min, b.estimate_max,
          b.payment_mode, b.payment_status, b.rating, b.worker_id, b.customer_id, b.zone_id, b.is_redo, b.subscription_id,
          b.created_at, b.submitted_at, b.completed_at,
-         st.name AS service_name, st.icon AS service_icon, s.address, s.pincode, s.panel_count, s.system_kw, s.label AS site_label,
+         st.name AS service_name, st.icon AS service_icon, st.code AS service_code, s.address, s.pincode, s.panel_count, s.system_kw, s.label AS site_label,
          c.name AS customer_name, c.phone AS customer_phone, w.name AS worker_name, z.name AS zone_name
   FROM bookings b
   JOIN service_types st ON st.id=b.service_type_id

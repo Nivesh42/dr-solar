@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { formatDate, SLOT_LABEL, formatINR } from '@shared';
-import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Chip, Btn } from '../kit';
+import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Chip, Btn, ServiceIcon, Stars, C } from '../kit';
 
 export default function Bookings() {
   const nav = useNavigation<any>();
@@ -33,7 +33,10 @@ export default function Bookings() {
         {list.map((b) => (
           <Card key={b.id} onPress={() => nav.navigate('BookingDetail', { id: b.id })}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '800', fontSize: 16, flex: 1 }}>{b.service_icon} {b.service_name}</Text>
+              <Row style={{ flex: 1 }}>
+                <ServiceIcon code={b.service_code} />
+                <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink, flexShrink: 1 }}>{b.service_name}</Text>
+              </Row>
               <Pill status={b.status} />
             </Row>
             <T.muted style={{ marginTop: 6 }}>
@@ -41,7 +44,7 @@ export default function Bookings() {
             </T.muted>
             <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
               <T.muted>{b.subscription_id ? `AMC visit ${b.visit_no}` : b.final_amount != null ? formatINR(b.final_amount) : `Est. ${formatINR(b.estimate_min)}–${formatINR(b.estimate_max)}`}</T.muted>
-              {b.rating ? <Text style={{ color: '#F59E0B' }}>{'★'.repeat(b.rating)}</Text> : null}
+              {b.rating ? <Stars value={b.rating} size={13} /> : null}
             </Row>
           </Card>
         ))}

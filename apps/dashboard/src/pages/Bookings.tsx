@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatINR } from '@shared';
-import { useLoad, StatusPill, When, Stars, Empty } from '../ui';
+import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon } from '../ui';
 
 const FILTERS: [string, string][] = [
   ['', 'All'],
@@ -69,7 +69,7 @@ export default function Bookings() {
                   <td>
                     <b>{b.code}</b>
                     <div className="small muted">
-                      {b.service_icon} {b.service_name}
+                      <span className="h-icon" style={{ gap: 5 }}><ServiceIcon code={b.service_code} /> {b.service_name}</span>
                     </div>
                     {b.subscription_id && <span className="tag">AMC visit {b.visit_no}</span>}
                     {b.is_redo && <span className="tag">Redo</span>}
@@ -91,7 +91,7 @@ export default function Bookings() {
                   <td>{b.worker_name || <span style={{ color: 'var(--bad)' }}>Unassigned</span>}</td>
                   <td className="small">
                     {b.final_amount != null ? formatINR(b.final_amount) : b.payment_mode === 'amc' ? 'AMC' : `${formatINR(b.estimate_min)}–${formatINR(b.estimate_max)}`}
-                    <div className="muted">{b.payment_status === 'paid' ? '✅ paid' : b.payment_mode === 'online' ? 'pay online' : b.payment_mode === 'amc' ? '' : 'pay later'}</div>
+                    <div className="muted">{b.payment_status === 'paid' ? 'paid' : b.payment_mode === 'online' ? 'pay online' : b.payment_mode === 'amc' ? '' : 'pay later'}</div>
                   </td>
                   <td>
                     <StatusPill s={b.status} />

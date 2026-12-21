@@ -10,6 +10,7 @@ import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { File as ExpoFile } from 'expo-file-system';
 import { useFocusEffect } from '@react-navigation/native';
+import { Check, ChevronRight, Droplets, Info, Search, ShieldCheck, Star, Sun, Wrench, type LucideIcon } from 'lucide-react-native';
 import { createApi, STATUS_COLORS, STATUS_LABELS, currentStageIndex, type BookingStatus, type Stage } from '@shared';
 
 // ---------------------------------------------------------------- API
@@ -213,19 +214,41 @@ export async function sampleUpload(kind: 'before' | 'after'): Promise<string[]> 
 }
 
 // ---------------------------------------------------------------- theme
+// Monochrome: black, greys and white. Green/red only for success/error text and small status dots.
 export const C = {
-  brand: '#F59E0B',
-  brandDark: '#B45309',
-  navy: '#0B1F3A',
-  blue: '#0B5CAD',
-  bg: '#F4F6FA',
+  ink: '#0A0A0A', // primary text, primary buttons, selected states
+  text2: '#404040', // secondary text
+  muted: '#737373', // labels, hints
+  faint: '#A3A3A3', // placeholders, inactive icons
+  line: '#E5E5E5', // borders, dividers
+  subtle: '#F5F5F5', // soft fills (notices, pills)
+  bg: '#FAFAFA', // screen background
   card: '#FFFFFF',
-  ink: '#0F172A',
-  muted: '#64748B',
-  line: '#E5E9F0',
-  ok: '#16A34A',
-  bad: '#DC2626',
+  ok: '#15803D',
+  bad: '#B91C1C',
+  // Old names kept so every screen keeps working; all map to the monochrome palette.
+  brand: '#0A0A0A',
+  brandDark: '#0A0A0A',
+  navy: '#0A0A0A',
+  blue: '#0A0A0A',
 };
+
+/** Icon for a service type, by its code. Admin-made services fall back to a sun. */
+const SERVICE_ICONS: Record<string, LucideIcon> = { cleaning: Droplets, maintenance: ShieldCheck, repair: Wrench, inspection: Search };
+export const ServiceIcon = ({ code, size = 18, color = C.ink }: { code?: string | null; size?: number; color?: string }) => {
+  const I = (code && SERVICE_ICONS[code]) || Sun;
+  return <I size={size} color={color} strokeWidth={1.75} />;
+};
+
+/** Icon + text on one line, e.g. a date or an address. */
+export const IconText = ({ icon: I, children, muted, style }: { icon: LucideIcon; children: ReactNode; muted?: boolean; style?: StyleProp<ViewStyle> }) => (
+  <View style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 4 }, style]}>
+    <View style={{ paddingTop: 2 }}>
+      <I size={15} color={muted ? C.muted : C.text2} strokeWidth={1.75} />
+    </View>
+    <Text style={[muted ? s.muted : s.p, { flex: 1 }]}>{children}</Text>
+  </View>
+);
 
 export function Screen({ children, refreshing, onRefresh, padded = true, style }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void; padded?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
@@ -233,7 +256,7 @@ export function Screen({ children, refreshing, onRefresh, padded = true, style }
       style={{ flex: 1, backgroundColor: C.bg }}
       contentContainerStyle={[padded && { padding: 16, paddingBottom: 40 }, style]}
       keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}
+      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.ink} /> : undefined}
     >
       {children}
     </ScrollView>
@@ -248,30 +271,61 @@ export const SafeTop = ({ children, bg = C.bg }: { children: ReactNode; bg?: str
 
 export const Card = ({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) =>
   onPress ? (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { backgroundColor: C.subtle }]}>
       {children}
     </Pressable>
   ) : (
     <View style={[s.card, style]}>{children}</View>
   );
 
-export function Btn({ title, onPress, kind = 'primary', busy, disabled, style, small }: { title: string; onPress: () => void; kind?: 'primary' | 'brand' | 'ghost' | 'danger' | 'ok'; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean }) {
-  const bg = { primary: C.blue, brand: C.brand, ghost: '#fff', danger: '#fff', ok: C.ok }[kind];
-  const fg = { primary: '#fff', brand: '#1F1300', ghost: C.ink, danger: C.bad, ok: '#fff' }[kind];
+/** A tappable row with a leading icon and a chevron, for menus like Account. */
+export const ListRow = ({ icon: I, title, onPress }: { icon: LucideIcon; title: string; onPress: () => void }) => (
+  <Pressable onPress={onPress} style={({ pressed }) => [s.card, s.listRow, pressed && { backgroundColor: C.subtle }]}>
+    <I size={18} color={C.ink} strokeWidth={1.75} />
+    <Text style={[s.p, { flex: 1, fontWeight: '500' }]}>{title}</Text>
+    <ChevronRight size={18} color={C.faint} />
+  </Pressable>
+);
+
+/** Grey notice box. tone="ok" / "bad" adds a coloured icon, the box itself stays neutral. */
+export const Notice = ({ icon: I = Info, title, children, tone, style }: { icon?: LucideIcon; title?: string; children?: ReactNode; tone?: 'ok' | 'bad'; style?: StyleProp<ViewStyle> }) => {
+  const color = tone === 'ok' ? C.ok : tone === 'bad' ? C.bad : C.ink;
+  return (
+    <View style={[s.card, { backgroundColor: C.subtle, flexDirection: 'row', gap: 12 }, style]}>
+      <I size={20} color={color} strokeWidth={1.75} />
+      <View style={{ flex: 1 }}>
+        {title ? <Text style={[s.p, { fontWeight: '600' }]}>{title}</Text> : null}
+        {typeof children === 'string' ? <Text style={[s.muted, title ? { marginTop: 2 } : null]}>{children}</Text> : children}
+      </View>
+    </View>
+  );
+};
+
+export function Btn({ title, onPress, kind = 'primary', busy, disabled, style, small, icon: I }: { title: string; onPress: () => void; kind?: 'primary' | 'brand' | 'ghost' | 'danger' | 'ok'; busy?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean; icon?: LucideIcon }) {
+  const solid = kind === 'primary' || kind === 'brand' || kind === 'ok';
+  const bg = solid ? C.ink : C.card;
+  const fg = solid ? '#FFFFFF' : kind === 'danger' ? C.bad : C.ink;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || busy}
       style={({ pressed }) => [
         s.btn,
-        small && { paddingVertical: 8, paddingHorizontal: 12 },
-        { backgroundColor: bg, borderColor: kind === 'ghost' ? C.line : kind === 'danger' ? '#FECACA' : bg },
-        (disabled || busy) && { opacity: 0.5 },
-        pressed && { opacity: 0.8 },
+        small && { paddingVertical: 9, paddingHorizontal: 14 },
+        { backgroundColor: bg, borderColor: solid ? C.ink : C.line },
+        (disabled || busy) && { opacity: 0.4 },
+        pressed && { opacity: 0.75 },
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : <Text style={[s.btnText, { color: fg }, small && { fontSize: 14 }]}>{title}</Text>}
+      {busy ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {I ? <I size={small ? 15 : 17} color={fg} strokeWidth={2} /> : null}
+          <Text style={[s.btnText, { color: fg }, small && { fontSize: 14 }]}>{title}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -279,31 +333,72 @@ export function Btn({ title, onPress, kind = 'primary', busy, disabled, style, s
 export const Input = ({ label, style, ...p }: TextInputProps & { label?: string }) => (
   <View style={{ marginBottom: 12 }}>
     {label ? <Text style={s.label}>{label}</Text> : null}
-    <TextInput placeholderTextColor="#94A3B8" style={[s.input, style]} {...p} />
+    <TextInput placeholderTextColor={C.faint} style={[s.input, style]} {...p} />
   </View>
 );
 
+type TProps = { children: ReactNode; style?: any };
 export const T = {
-  h1: (p: { children: ReactNode; style?: any }) => <Text style={[s.h1, p.style]}>{p.children}</Text>,
-  h2: (p: { children: ReactNode; style?: any }) => <Text style={[s.h2, p.style]}>{p.children}</Text>,
-  p: (p: { children: ReactNode; style?: any }) => <Text style={[s.p, p.style]}>{p.children}</Text>,
-  muted: (p: { children: ReactNode; style?: any }) => <Text style={[s.muted, p.style]}>{p.children}</Text>,
+  h1: (p: TProps) => <Text style={[s.h1, p.style]}>{p.children}</Text>,
+  /** Section title; pass icon for a small leading line icon. */
+  h2: (p: TProps & { icon?: LucideIcon }) =>
+    p.icon ? (
+      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }, p.style]}>
+        <p.icon size={17} color={C.ink} strokeWidth={1.75} />
+        <Text style={[s.h2, { marginBottom: 0, flex: 1 }]}>{p.children}</Text>
+      </View>
+    ) : (
+      <Text style={[s.h2, p.style]}>{p.children}</Text>
+    ),
+  p: (p: TProps) => <Text style={[s.p, p.style]}>{p.children}</Text>,
+  muted: (p: TProps) => <Text style={[s.muted, p.style]}>{p.children}</Text>,
+  /** Small uppercase label above a value. */
+  label: (p: TProps) => <Text style={[s.overline, p.style]}>{p.children}</Text>,
 };
 
 export const Row = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => (
   <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, style]}>{children}</View>
 );
 
+/** Status pill: neutral grey with a small dot (green = done, red = problem, grey = cancelled). */
+const statusDot = (st: string) =>
+  st === 'completed' ? C.ok : st === 'issue_raised' ? C.bad : st === 'cancelled' ? C.faint : st === 'unscheduled' ? C.muted : C.ink;
 export const Pill = ({ status }: { status: string }) => (
-  <View style={[s.pill, { backgroundColor: STATUS_COLORS[status as BookingStatus] || C.muted }]}>
+  <View style={s.pill}>
+    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: statusDot(status) }} />
     <Text style={s.pillText}>{STATUS_LABELS[status as BookingStatus] || status}</Text>
   </View>
 );
 
 export const Chip = ({ label, on, onPress, disabled }: { label: string; on?: boolean; onPress?: () => void; disabled?: boolean }) => (
-  <Pressable onPress={onPress} disabled={disabled} style={[s.chip, on && { backgroundColor: C.navy, borderColor: C.navy }, disabled && { opacity: 0.35 }]}>
-    <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+  <Pressable onPress={onPress} disabled={disabled} style={[s.chip, on && { backgroundColor: C.ink, borderColor: C.ink }, disabled && { opacity: 0.35 }]}>
+    <Text style={{ color: on ? '#fff' : C.ink, fontWeight: '500', fontSize: 13 }}>{label}</Text>
   </Pressable>
+);
+
+/** Five tappable stars (rating input) or, without onChange, a read-only row. */
+export function Stars({ value, onChange, size = 30 }: { value: number; onChange?: (n: number) => void; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 6, marginVertical: onChange ? 8 : 0 }}>
+      {[1, 2, 3, 4, 5].map((n) => {
+        const star = <Star size={size} color={n <= value ? C.ink : C.line} fill={n <= value ? C.ink : 'transparent'} strokeWidth={1.5} />;
+        return onChange ? (
+          <Pressable key={n} onPress={() => onChange(n)} hitSlop={6} accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}>
+            {star}
+          </Pressable>
+        ) : (
+          <View key={n}>{star}</View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Square tick box, used by checklists. */
+export const TickBox = ({ on, size = 22 }: { on: boolean; size?: number }) => (
+  <View style={{ width: size, height: size, borderRadius: 5, borderWidth: 1.5, borderColor: on ? C.ink : C.faint, backgroundColor: on ? C.ink : C.card, alignItems: 'center', justifyContent: 'center' }}>
+    {on ? <Check size={size - 8} color="#fff" strokeWidth={3} /> : null}
+  </View>
 );
 
 export function StageTracker({ stages, status }: { stages: Stage[]; status: string }) {
@@ -315,13 +410,13 @@ export function StageTracker({ stages, status }: { stages: Stage[]; status: stri
         const now = i === cur;
         return (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-            <View style={{ alignItems: 'center', width: 26 }}>
-              <View style={[s.dot, done && { backgroundColor: C.ok, borderColor: C.ok }, now && { backgroundColor: C.brand, borderColor: C.brand, transform: [{ scale: 1.2 }] }]}>
-                {done ? <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>✓</Text> : null}
+            <View style={{ alignItems: 'center', width: 24 }}>
+              <View style={[s.dot, done && { backgroundColor: C.ink, borderColor: C.ink }, now && { borderColor: C.ink, borderWidth: 5 }]}>
+                {done ? <Check size={11} color="#fff" strokeWidth={3} /> : null}
               </View>
-              {i < stages.length - 1 && <View style={[s.vline, done && { backgroundColor: C.ok }]} />}
+              {i < stages.length - 1 && <View style={[s.vline, done && { backgroundColor: C.ink }]} />}
             </View>
-            <Text style={[{ marginLeft: 8, marginTop: 1, fontSize: 15, color: C.muted }, (done || now) && { color: C.ink }, now && { fontWeight: '800' }]}>{st.label}</Text>
+            <Text style={[{ marginLeft: 10, marginTop: 0, fontSize: 15, color: C.faint }, done && { color: C.text2 }, now && { color: C.ink, fontWeight: '600' }]}>{st.label}</Text>
           </View>
         );
       })}
@@ -335,7 +430,7 @@ export function PhotoStrip({ urls, size = 96, onRemove }: { urls: string[]; size
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       {urls.map((u) => (
         <Pressable key={u} onLongPress={onRemove ? () => onRemove(u) : undefined} style={{ marginRight: 8 }}>
-          <Image source={{ uri: fileUrl(u) }} style={{ width: size * 1.4, height: size, borderRadius: 10, backgroundColor: C.line }} />
+          <Image source={{ uri: fileUrl(u) }} style={{ width: size * 1.4, height: size, borderRadius: 8, backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line }} />
         </Pressable>
       ))}
     </ScrollView>
@@ -344,25 +439,33 @@ export function PhotoStrip({ urls, size = 96, onRemove }: { urls: string[]; size
 
 export const Loading = () => (
   <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: C.bg }}>
-    <ActivityIndicator size="large" color={C.brand} />
+    <ActivityIndicator size="large" color={C.ink} />
   </View>
 );
 
 export const Divider = () => <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />;
 
+/** Tab bar icon helper for the bottom navigation. */
+export const tabIcon =
+  (I: LucideIcon) =>
+  ({ color, focused }: { color: string; focused: boolean }) =>
+    <I size={22} color={color} strokeWidth={focused ? 2 : 1.75} />;
+
 const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: C.line },
-  btn: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  btnText: { fontSize: 16, fontWeight: '700' },
-  label: { fontSize: 13, color: C.muted, fontWeight: '600', marginBottom: 6 },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.ink },
-  h1: { fontSize: 24, fontWeight: '800', color: C.ink, marginBottom: 6 },
-  h2: { fontSize: 17, fontWeight: '700', color: C.ink, marginBottom: 8 },
+  card: { backgroundColor: C.card, borderRadius: 12, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: C.line },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  btn: { borderRadius: 10, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  btnText: { fontSize: 15.5, fontWeight: '600', letterSpacing: 0.1 },
+  label: { fontSize: 13, color: C.text2, fontWeight: '500', marginBottom: 6 },
+  input: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, color: C.ink },
+  h1: { fontSize: 26, fontWeight: '700', color: C.ink, marginBottom: 6, letterSpacing: -0.4 },
+  h2: { fontSize: 16.5, fontWeight: '600', color: C.ink, marginBottom: 8, letterSpacing: -0.1 },
   p: { fontSize: 15, color: C.ink, lineHeight: 21 },
   muted: { fontSize: 13.5, color: C.muted, lineHeight: 19 },
-  pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-  pillText: { color: '#fff', fontSize: 12, fontWeight: '700' },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', marginRight: 8, marginBottom: 8 },
-  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#CBD5E1', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  vline: { width: 2, height: 22, backgroundColor: '#E2E8F0' },
+  overline: { fontSize: 11.5, color: C.muted, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase' },
+  pill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line },
+  pillText: { color: C.ink, fontSize: 12, fontWeight: '500' },
+  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, marginRight: 8, marginBottom: 8 },
+  dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  vline: { width: 1.5, height: 22, backgroundColor: C.line },
 });

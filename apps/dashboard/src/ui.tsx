@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, createContext, useContext, type ReactNode } from 'react';
-import { STATUS_COLORS, STATUS_LABELS, SLOT_LABEL, formatDate, type BookingStatus } from '@shared';
+import { STATUS_LABELS, SLOT_LABEL, formatDate, type BookingStatus } from '@shared';
 import { api, setToken } from './api';
+import { Droplets, Search, ShieldCheck, Star, Sun, Wrench, type LucideIcon } from 'lucide-react';
 
 export function useLoad<T = any>(path: string | null, deps: any[] = [], intervalMs = 0) {
   const [data, setData] = useState<T | null>(null);
@@ -31,21 +32,34 @@ export function useLoad<T = any>(path: string | null, deps: any[] = [], interval
   return { data, error, loading, reload, setData };
 }
 
+/** Neutral pill with a status dot: green = done, red = problem, grey = cancelled, black = in progress. */
+const dotColor = (s: string) =>
+  s === 'completed' ? 'var(--ok)' : s === 'issue_raised' ? 'var(--bad)' : s === 'cancelled' ? 'var(--faint)' : s === 'unscheduled' ? 'var(--muted)' : 'var(--ink)';
 export const StatusPill = ({ s }: { s: string }) => (
-  <span className="pill" style={{ background: STATUS_COLORS[s as BookingStatus] || '#64748b' }}>
+  <span className="pill">
+    <span className="dot" style={{ background: dotColor(s) }} />
     {STATUS_LABELS[s as BookingStatus] || s}
   </span>
 );
 
+/** Read-only star rating; low ratings (2 or less) in red. */
 export const Stars = ({ n }: { n?: number | null }) =>
   n ? (
-    <span style={{ color: n <= 2 ? 'var(--bad)' : '#f59e0b', fontWeight: 700 }}>
-      {'★'.repeat(n)}
-      <span style={{ color: '#cbd5e1' }}>{'★'.repeat(5 - n)}</span>
+    <span style={{ display: 'inline-flex', gap: 1, verticalAlign: -2 }} title={`${n} out of 5`}>
+      {[1, 2, 3, 4, 5].map((k) => (
+        <Star key={k} size={13} strokeWidth={1.5} color={k <= n ? (n <= 2 ? 'var(--bad)' : 'var(--ink)') : 'var(--line)'} fill={k <= n ? (n <= 2 ? 'var(--bad)' : 'var(--ink)') : 'none'} />
+      ))}
     </span>
   ) : (
     <span className="muted">—</span>
   );
+
+/** Icon for a service type, by its code. Admin-made services fall back to a sun. */
+const SERVICE_ICONS: Record<string, LucideIcon> = { cleaning: Droplets, maintenance: ShieldCheck, repair: Wrench, inspection: Search };
+export const ServiceIcon = ({ code }: { code?: string | null }) => {
+  const I = (code && SERVICE_ICONS[code]) || Sun;
+  return <I className="i" />;
+};
 
 export const When = ({ date, slot }: { date?: string | null; slot?: string | null }) =>
   date ? (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatDate } from '@shared';
-import { api, useLoad, useBusy, Screen, Card, Btn, T, Loading } from '../kit';
+import { api, useLoad, useBusy, Screen, Card, Btn, T, Loading, ServiceIcon, Row } from '../kit';
 import SlotGrid from '../SlotGrid';
 
 export default function ScheduleVisit() {
@@ -14,7 +14,10 @@ export default function ScheduleVisit() {
   return (
     <Screen>
       <Card>
-        <T.h2>{b.service_icon} {b.service_name}</T.h2>
+        <Row style={{ marginBottom: 6 }}>
+          <ServiceIcon code={b.service_code} />
+          <T.h2 style={{ marginBottom: 0 }}>{b.service_name}</T.h2>
+        </Row>
         <T.muted>
           {b.code}
           {b.plan_name ? ` · ${b.plan_name} visit ${b.visit_no}` : ''}

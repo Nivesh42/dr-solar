@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { api, useBusy, useLoad, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickAndUpload, C } from '../kit';
+import { BatteryCharging, Camera, CircleAlert, CircleCheck, Image as ImageIcon, MapPin, Sun } from 'lucide-react-native';
 import { ConsentTick, usePartnerConsent } from '../PartnerConsent';
 
 const ROOFS = ['RCC flat roof', 'Tin shed', 'Sloped roof', 'Ground mounted'];
@@ -42,7 +43,7 @@ export default function SiteForm() {
     set('pincode')(pin);
     if (pin.length === 6) {
       const r = await api.get(`/pincode/${pin}`).catch(() => null);
-      setPinInfo(r?.serviceable ? `✅ We serve ${r.zone.name}` : '❌ Sorry, we don’t serve this pincode yet');
+      setPinInfo(r?.serviceable ? `ok:We serve ${r.zone.name}` : 'bad:Sorry, we don’t serve this pincode yet');
     } else setPinInfo(null);
   };
 
@@ -68,14 +69,19 @@ export default function SiteForm() {
   return (
     <Screen>
       <Card>
-        <T.h2>📍 Location</T.h2>
+        <T.h2 icon={MapPin}>Location</T.h2>
         <Input label="Name this site" value={f.label} onChangeText={set('label')} placeholder="Home / Office / Factory" />
         <Input label="Full address" value={f.address} onChangeText={set('address')} multiline placeholder="House no, street, area, landmark" style={{ minHeight: 70 }} />
         <Input label="Pincode" value={f.pincode} onChangeText={checkPin} keyboardType="number-pad" maxLength={6} />
-        {pinInfo && <Text style={{ marginTop: -6, marginBottom: 8, color: pinInfo.startsWith('✅') ? C.ok : C.bad }}>{pinInfo}</Text>}
+        {pinInfo && (
+          <Row style={{ marginTop: -6, marginBottom: 8, gap: 6 }}>
+            {pinInfo.startsWith('ok:') ? <CircleCheck size={15} color={C.ok} strokeWidth={2} /> : <CircleAlert size={15} color={C.bad} strokeWidth={2} />}
+            <Text style={{ color: pinInfo.startsWith('ok:') ? C.ok : C.bad }}>{pinInfo.slice(pinInfo.indexOf(':') + 1)}</Text>
+          </Row>
+        )}
       </Card>
       <Card>
-        <T.h2>☀️ Solar system</T.h2>
+        <T.h2 icon={Sun}>Solar system</T.h2>
         <Row style={{ alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <Input label="System size (kW)" value={f.system_kw} onChangeText={set('system_kw')} keyboardType="decimal-pad" placeholder="e.g. 5" />
@@ -107,7 +113,7 @@ export default function SiteForm() {
         </Row>
       </Card>
       <Card>
-        <T.h2>🔋 Power setup (optional)</T.h2>
+        <T.h2 icon={BatteryCharging}>Power setup (optional)</T.h2>
         <T.muted style={{ marginBottom: 6 }}>System type</T.muted>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           {SYSTEM_TYPES.map((t) => <Chip key={t.v} label={t.l} on={f.system_type === t.v} onPress={() => set('system_type')(f.system_type === t.v ? null : t.v)} />)}
@@ -120,11 +126,11 @@ export default function SiteForm() {
         {!consent.sharing && <ConsentTick partner={partner} value={share} onChange={setShare} />}
       </Card>
       <Card>
-        <T.h2>📷 Photos of your panels (optional)</T.h2>
+        <T.h2 icon={Camera}>Photos of your panels (optional)</T.h2>
         <PhotoStrip urls={f.photos || []} onRemove={(u) => set('photos')(f.photos.filter((x: string) => x !== u))} />
         <Row style={{ marginTop: 10 }}>
-          <Btn small title="📸 Camera" kind="ghost" onPress={() => addPhotos('camera')} />
-          <Btn small title="🖼️ Gallery" kind="ghost" onPress={() => addPhotos('library')} />
+          <Btn small title="Camera" icon={Camera} kind="ghost" onPress={() => addPhotos('camera')} />
+          <Btn small title="Gallery" icon={ImageIcon} kind="ghost" onPress={() => addPhotos('library')} />
         </Row>
         <Input label="Notes for technician" value={f.notes} onChangeText={set('notes')} placeholder="e.g. ladder needed, gate code" style={{ marginTop: 10 }} />
       </Card>

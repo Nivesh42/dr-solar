@@ -1,7 +1,8 @@
 import { Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatDate, SLOT_LABEL } from '@shared';
-import { useLoad, Screen, Card, T, Row, Pill, C } from '../kit';
+import { useLoad, Screen, Card, T, Row, Pill, C, ServiceIcon, IconText } from '../kit';
+import { Coffee, MapPin, Sun, UserRound } from 'lucide-react-native';
 
 export default function Jobs() {
   const nav = useNavigation<any>();
@@ -12,24 +13,31 @@ export default function Jobs() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       {data && !data.length && (
         <Card>
-          <T.p>{scope === 'today' ? '☕ No jobs for today.' : scope === 'upcoming' ? 'No upcoming jobs assigned yet.' : 'No completed jobs yet.'}</T.p>
+          <Row>
+            {scope === 'today' && <Coffee size={18} color={C.muted} strokeWidth={1.75} />}
+            <T.p style={{ color: C.text2 }}>{scope === 'today' ? 'No jobs for today.' : scope === 'upcoming' ? 'No upcoming jobs assigned yet.' : 'No completed jobs yet.'}</T.p>
+          </Row>
         </Card>
       )}
       {data?.map((j) => (
-        <Card key={j.id} onPress={() => nav.navigate('JobDetail', { id: j.id })} style={j.status === 'assigned' && scope === 'today' ? { borderLeftWidth: 5, borderLeftColor: C.brand } : undefined}>
+        <Card key={j.id} onPress={() => nav.navigate('JobDetail', { id: j.id })} style={j.status === 'assigned' && scope === 'today' ? { borderLeftWidth: 4, borderLeftColor: C.ink } : undefined}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '900', fontSize: 18 }}>{SLOT_LABEL(j.slot)}</Text>
+            <Text style={{ fontWeight: '700', fontSize: 17, color: C.ink, letterSpacing: -0.2 }}>{SLOT_LABEL(j.slot)}</Text>
             <Pill status={j.status} />
           </Row>
           {scope !== 'today' && <T.muted>{formatDate(j.date)}</T.muted>}
-          <Text style={{ fontWeight: '700', fontSize: 16, marginTop: 6 }}>
-            {j.service_icon} {j.service_name} {j.is_redo ? '· REDO' : ''}
-          </Text>
-          <T.p style={{ marginTop: 2 }}>👤 {j.customer_name}</T.p>
-          <T.muted>📍 {j.address}</T.muted>
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 6 }}>
-            <T.muted>☀️ {j.panel_count} panels · {Number(j.system_kw)} kW</T.muted>
-            <T.muted>{j.code}</T.muted>
+          <Row style={{ marginTop: 8 }}>
+            <ServiceIcon code={j.service_code} size={16} />
+            <Text style={{ fontWeight: '600', fontSize: 15, color: C.ink }}>
+              {j.service_name}
+              {j.is_redo ? <Text style={{ color: C.muted, fontWeight: '500' }}> · Redo</Text> : null}
+            </Text>
+          </Row>
+          <IconText icon={UserRound}>{j.customer_name}</IconText>
+          <IconText icon={MapPin} muted>{j.address}</IconText>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+            <IconText icon={Sun} muted>{j.panel_count} panels · {Number(j.system_kw)} kW</IconText>
+            <T.muted style={{ marginTop: 4 }}>{j.code}</T.muted>
           </View>
         </Card>
       ))}

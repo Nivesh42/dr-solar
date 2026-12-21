@@ -1,6 +1,7 @@
 import { formatINR } from '@shared';
 import { Link } from 'react-router-dom';
 import { useLoad, Empty } from '../ui';
+import { CircleCheck } from 'lucide-react';
 
 export default function Amc() {
   const { data } = useLoad<any[]>('/admin/subscriptions');
@@ -35,12 +36,12 @@ export default function Amc() {
                   <td className="small">{s.start_date} → {s.end_date}</td>
                   <td>
                     {s.visits_done} / {s.visits_total}
-                    <div style={{ background: '#eef2f7', borderRadius: 4, height: 6, width: 100, marginTop: 4 }}>
+                    <div style={{ background: 'var(--line)', borderRadius: 4, height: 6, width: 100, marginTop: 4 }}>
                       <div style={{ background: 'var(--ok)', height: 6, borderRadius: 4, width: `${(100 * s.visits_done) / Math.max(1, s.visits_total)}%` }} />
                     </div>
                   </td>
                   <td>{formatINR(s.price)}</td>
-                  <td>{s.payment_status === 'paid' ? '✅ Paid' : <span style={{ color: 'var(--bad)' }}>Unpaid</span>}</td>
+                  <td>{s.payment_status === 'paid' ? <span className="ok h-icon" style={{ gap: 4 }}><CircleCheck className="i" /> Paid</span> : <span style={{ color: 'var(--bad)' }}>Unpaid</span>}</td>
                 </tr>
               ))}
             </tbody>

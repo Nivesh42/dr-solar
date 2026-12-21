@@ -14,7 +14,7 @@ export default function Issues() {
         <h1>Issues & complaints</h1>
       </div>
       <div className="stack">
-        {!data?.length && <Empty>No issues 🎉</Empty>}
+        {!data?.length && <Empty>No open issues</Empty>}
         {data?.map((i) => (
           <div key={i.id} className="card" style={{ borderLeft: `4px solid ${i.status === 'open' ? 'var(--bad)' : 'var(--ok)'}` }}>
             <div className="spread">

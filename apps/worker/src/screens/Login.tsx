@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { api, useAuth, useBusy, Btn, Input, T, C, SafeTop } from '../kit';
+import { HardHat } from 'lucide-react-native';
 
 export default function Login() {
   const { signIn } = useAuth();
@@ -19,11 +20,13 @@ export default function Login() {
     <SafeTop bg={C.navy}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
         <View style={{ alignItems: 'center', marginBottom: 28 }}>
-          <Text style={{ fontSize: 54 }}>👷</Text>
-          <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800', marginTop: 8 }}>Dr Solar Partner</Text>
-          <Text style={{ color: '#CBD5E1', marginTop: 4 }}>Technician app</Text>
+          <View style={{ width: 64, height: 64, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+            <HardHat size={32} color={C.ink} strokeWidth={1.75} />
+          </View>
+          <Text style={{ color: '#fff', fontSize: 26, fontWeight: '700', marginTop: 16, letterSpacing: -0.5 }}>Dr Solar Partner</Text>
+          <Text style={{ color: '#A3A3A3', marginTop: 4 }}>Technician app</Text>
         </View>
-        <View style={{ backgroundColor: '#fff', borderRadius: 20, padding: 20 }}>
+        <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 20 }}>
           {!sent ? (
             <>
               <T.h2>Log in</T.h2>
@@ -48,8 +51,8 @@ export default function Login() {
               <T.h2>Enter OTP</T.h2>
               <Input placeholder="6-digit OTP" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }} autoFocus />
               {demoOtp && (
-                <Pressable onPress={() => setCode(demoOtp)} style={{ backgroundColor: '#FEF3C7', padding: 10, borderRadius: 10, marginBottom: 12 }}>
-                  <Text style={{ color: '#92400E', textAlign: 'center' }}>
+                <Pressable onPress={() => setCode(demoOtp)} style={{ backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line, padding: 10, borderRadius: 10, marginBottom: 12 }}>
+                  <Text style={{ color: C.text2, textAlign: 'center' }}>
                     Demo OTP: <Text style={{ fontWeight: '800' }}>{demoOtp}</Text> (tap to fill)
                   </Text>
                 </Pressable>

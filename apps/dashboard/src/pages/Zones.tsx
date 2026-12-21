@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { useLoad, Modal, useAction } from '../ui';
+import { MapPin } from 'lucide-react';
 
 export default function Zones() {
   const { data, reload } = useLoad<any[]>('/admin/zones');
@@ -22,7 +23,7 @@ export default function Zones() {
         {data?.map((z) => (
           <div key={z.id} className="card" style={{ opacity: z.active ? 1 : 0.5 }}>
             <div className="spread">
-              <h2 style={{ margin: 0 }}>📍 {z.name}</h2>
+              <h2 style={{ margin: 0 }} className="h-icon"><MapPin className="i" /> {z.name}</h2>
               <button onClick={() => setEdit({ ...z, pin_text: z.pincodes.join(', ') })}>Edit</button>
             </div>
             <div style={{ marginTop: 8 }}>{z.pincodes.map((p: string) => <span key={p} className="tag">{p}</span>)}</div>

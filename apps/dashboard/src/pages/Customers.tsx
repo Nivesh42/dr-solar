@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { formatINR } from '@shared';
 import { useLoad, StatusPill, When, Stars, Photos, Empty } from '../ui';
+import { ClipboardList, FileText, Repeat, Sun } from 'lucide-react';
 
 export default function Customers() {
   const [qs, setQs] = useState('');
@@ -64,18 +65,18 @@ export function CustomerDetail() {
       <div className="grid g2">
         {c.sites.map((s: any) => (
           <div key={s.id} className="card">
-            <h3>☀️ {s.label}</h3>
+            <h3 className="h-icon"><Sun className="i" /> {s.label}</h3>
             <div className="small">{s.address} – {s.pincode} <span className="tag">{s.zone_name}</span></div>
             <div className="small" style={{ marginTop: 6 }}>{s.system_kw} kW · {s.panel_count} panels · {s.panel_brand} / {s.inverter_brand} · installed {s.install_year || '—'}</div>
             <div className="small muted">{s.roof_type} · {s.roof_height} · water {s.water_available ? 'yes' : 'no'}</div>
-            {s.notes && <div className="small">📝 {s.notes}</div>}
+            {s.notes && <div className="small"><FileText className="i" /> {s.notes}</div>}
             <div style={{ marginTop: 8 }}><Photos urls={s.photos} /></div>
           </div>
         ))}
       </div>
       {c.subscriptions.length > 0 && (
         <div className="card">
-          <h3>🔁 AMC</h3>
+          <h3 className="h-icon"><Repeat className="i" /> AMC</h3>
           {c.subscriptions.map((s: any) => (
             <div key={s.id} className="small">
               <b>{s.plan_name}</b> · {s.start_date} → {s.end_date} · {formatINR(s.price)} · {s.payment_status}
@@ -84,7 +85,7 @@ export function CustomerDetail() {
         </div>
       )}
       <div className="card tablewrap">
-        <h3>📋 Bookings</h3>
+        <h3 className="h-icon"><ClipboardList className="i" /> Bookings</h3>
         <table>
           <tbody>
             {c.bookings.map((b: any) => (

@@ -84,17 +84,17 @@ export default function SlotGrid({
                 width: 62,
                 paddingVertical: 10,
                 marginRight: 8,
-                borderRadius: 14,
+                borderRadius: 10,
                 alignItems: 'center',
                 borderWidth: 1,
-                borderColor: on ? C.navy : C.line,
-                backgroundColor: on ? C.navy : '#fff',
+                borderColor: on ? C.ink : C.line,
+                backgroundColor: on ? C.ink : C.card,
                 opacity: any ? 1 : 0.35,
               }}
             >
-              <Text style={{ fontSize: 12, color: on ? '#CBD5E1' : C.muted }}>{weekday}</Text>
-              <Text style={{ fontSize: 20, fontWeight: '800', color: on ? '#fff' : C.ink }}>{dayNum}</Text>
-              <Text style={{ fontSize: 11, color: on ? '#CBD5E1' : C.muted }}>{month}</Text>
+              <Text style={{ fontSize: 12, color: on ? '#A3A3A3' : C.muted }}>{weekday}</Text>
+              <Text style={{ fontSize: 19, fontWeight: '600', color: on ? '#fff' : C.ink, marginVertical: 1 }}>{dayNum}</Text>
+              <Text style={{ fontSize: 11, color: on ? '#A3A3A3' : C.muted }}>{month}</Text>
             </Pressable>
           );
         })}

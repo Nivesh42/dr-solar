@@ -1,7 +1,8 @@
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Bell, CalendarClock, ChevronRight, HardHat, House, Plus, Sun } from 'lucide-react-native';
 import { formatDate, SLOT_LABEL } from '@shared';
-import { useAuth, useLoad, Screen, SafeTop, Card, Btn, T, Row, Pill, C } from '../kit';
+import { useAuth, useLoad, Screen, SafeTop, Card, Btn, T, Row, Pill, ServiceIcon, IconText, C } from '../kit';
 
 export default function Home() {
   const nav = useNavigation<any>();
@@ -15,78 +16,104 @@ export default function Home() {
   return (
     <SafeTop>
       <Screen refreshing={sites.refreshing || bookings.refreshing} onRefresh={refresh}>
-        <Row style={{ justifyContent: 'space-between', marginBottom: 14 }}>
+        <Row style={{ justifyContent: 'space-between', marginBottom: 18, marginTop: 4 }}>
           <View>
-            <T.muted>Namaste 🙏</T.muted>
+            <T.muted>Namaste</T.muted>
             <T.h1 style={{ marginBottom: 0 }}>{user?.name?.split(' ')[0] || 'there'}</T.h1>
           </View>
-          <Pressable onPress={() => nav.navigate('Notifications')} style={{ backgroundColor: '#fff', borderRadius: 14, padding: 10, borderWidth: 1, borderColor: C.line }}>
-            <Text style={{ fontSize: 20 }}>🔔</Text>
+          <Pressable
+            onPress={() => nav.navigate('Notifications')}
+            accessibilityLabel="Notifications"
+            style={({ pressed }) => ({ backgroundColor: pressed ? C.subtle : C.card, borderRadius: 999, padding: 11, borderWidth: 1, borderColor: C.line })}
+          >
+            <Bell size={20} color={C.ink} strokeWidth={1.75} />
           </Pressable>
         </Row>
 
-        <View style={{ backgroundColor: C.navy, borderRadius: 20, padding: 20, marginBottom: 16 }}>
-          <Text style={{ color: '#FCD34D', fontWeight: '700', fontSize: 13 }}>DUSTY PANELS LOSE UP TO 25% OUTPUT</Text>
-          <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 6 }}>Get your panels cleaned by trained technicians</Text>
-          <Btn
-            title="Book a service"
-            kind="brand"
-            style={{ marginTop: 14 }}
+        <View style={{ backgroundColor: C.ink, borderRadius: 14, padding: 20, marginBottom: 20 }}>
+          <Row style={{ gap: 6 }}>
+            <Sun size={14} color="#A3A3A3" strokeWidth={2} />
+            <Text style={{ color: '#A3A3A3', fontWeight: '600', fontSize: 11.5, letterSpacing: 0.8 }}>DUSTY PANELS LOSE UP TO 25% OUTPUT</Text>
+          </Row>
+          <Text style={{ color: '#fff', fontSize: 21, fontWeight: '600', marginTop: 8, lineHeight: 28, letterSpacing: -0.3 }}>
+            Get your panels cleaned by trained technicians
+          </Text>
+          <Pressable
             onPress={() => (sites.data?.length ? nav.navigate('Book') : nav.navigate('SiteForm', { thenBook: true }))}
-          />
+            style={({ pressed }) => ({ marginTop: 16, backgroundColor: pressed ? '#E5E5E5' : '#fff', borderRadius: 10, paddingVertical: 13, alignItems: 'center' })}
+          >
+            <Text style={{ color: C.ink, fontWeight: '600', fontSize: 15.5 }}>Book a service</Text>
+          </Pressable>
         </View>
 
         {active.length > 0 && (
           <>
-            <T.h2>Ongoing services</T.h2>
+            <T.label style={{ marginBottom: 8 }}>Ongoing services</T.label>
             {active.map((b) => (
               <Card key={b.id} onPress={() => nav.navigate('BookingDetail', { id: b.id })}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <Text style={{ fontWeight: '800', fontSize: 16 }}>
-                    {b.service_icon} {b.service_name}
-                  </Text>
+                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <Row style={{ flex: 1 }}>
+                    <ServiceIcon code={b.service_code} />
+                    <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink, flexShrink: 1 }}>{b.service_name}</Text>
+                  </Row>
                   <Pill status={b.status} />
                 </Row>
-                <T.muted style={{ marginTop: 6 }}>
+                <T.muted style={{ marginTop: 8 }}>
                   {formatDate(b.date)} · {SLOT_LABEL(b.slot)} · {b.code}
                 </T.muted>
-                {b.worker_name && <T.p style={{ marginTop: 4 }}>👷 {b.worker_name}</T.p>}
+                {b.worker_name && <IconText icon={HardHat}>{b.worker_name}</IconText>}
               </Card>
             ))}
           </>
         )}
 
         {nextAmc && (
-          <Card style={{ borderColor: C.brand, backgroundColor: '#FFFBEB' }} onPress={() => nav.navigate('ScheduleVisit', { id: nextAmc.id })}>
-            <Text style={{ fontWeight: '800' }}>🔁 Next AMC visit due around {formatDate(nextAmc.due_date)}</Text>
-            <T.muted style={{ marginTop: 4 }}>{nextAmc.service_name} · tap to pick a date & time</T.muted>
+          <Card onPress={() => nav.navigate('ScheduleVisit', { id: nextAmc.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <CalendarClock size={20} color={C.ink} strokeWidth={1.75} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '600', color: C.ink }}>Next AMC visit due around {formatDate(nextAmc.due_date)}</Text>
+              <T.muted style={{ marginTop: 2 }}>{nextAmc.service_name} · tap to pick a date & time</T.muted>
+            </View>
+            <ChevronRight size={18} color={C.faint} />
           </Card>
         )}
 
-        <Row style={{ justifyContent: 'space-between', marginTop: 8 }}>
-          <T.h2>My solar systems</T.h2>
-          <Pressable onPress={() => nav.navigate('SiteForm')}>
-            <Text style={{ color: C.blue, fontWeight: '700' }}>+ Add</Text>
+        <Row style={{ justifyContent: 'space-between', marginTop: 12, marginBottom: 8 }}>
+          <T.label>My solar systems</T.label>
+          <Pressable onPress={() => nav.navigate('SiteForm')} hitSlop={8}>
+            <Row style={{ gap: 4 }}>
+              <Plus size={15} color={C.ink} strokeWidth={2} />
+              <Text style={{ color: C.ink, fontWeight: '600' }}>Add</Text>
+            </Row>
           </Pressable>
         </Row>
         {sites.data?.length === 0 && (
           <Card onPress={() => nav.navigate('SiteForm')}>
-            <T.p>☀️ Add your solar system details</T.p>
-            <T.muted>System size, number of panels, roof type – so we can give you an accurate estimate.</T.muted>
+            <Row>
+              <Sun size={18} color={C.ink} strokeWidth={1.75} />
+              <T.p style={{ fontWeight: '600' }}>Add your solar system details</T.p>
+            </Row>
+            <T.muted style={{ marginTop: 4 }}>System size, number of panels, roof type – so we can give you an accurate estimate.</T.muted>
           </Card>
         )}
         {sites.data?.map((s) => (
           <Card key={s.id} onPress={() => nav.navigate('SiteForm', { site: s })}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ fontWeight: '800', fontSize: 16 }}>🏠 {s.label}</Text>
-              <Text style={{ color: C.muted }}>Edit ›</Text>
+              <Row style={{ flex: 1 }}>
+                <House size={18} color={C.ink} strokeWidth={1.75} />
+                <Text style={{ fontWeight: '600', fontSize: 15.5, color: C.ink }}>{s.label}</Text>
+              </Row>
+              <Row style={{ gap: 2 }}>
+                <Text style={{ color: C.muted, fontSize: 13.5 }}>Edit</Text>
+                <ChevronRight size={16} color={C.faint} />
+              </Row>
             </Row>
             <T.muted style={{ marginTop: 4 }}>{s.address}</T.muted>
-            <Row style={{ marginTop: 10, gap: 16 }}>
+            <View style={{ flexDirection: 'row', marginTop: 14, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12 }}>
               <Stat v={`${Number(s.system_kw)} kW`} l="System" />
               <Stat v={s.panel_count} l="Panels" />
               <Stat v={s.inverter_brand || '—'} l="Inverter" />
-            </Row>
+            </View>
           </Card>
         ))}
       </Screen>
@@ -95,8 +122,8 @@ export default function Home() {
 }
 
 const Stat = ({ v, l }: { v: any; l: string }) => (
-  <View>
-    <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink }}>{v}</Text>
-    <Text style={{ fontSize: 12, color: C.muted }}>{l}</Text>
+  <View style={{ flex: 1 }}>
+    <Text style={{ fontSize: 16, fontWeight: '600', color: C.ink }} numberOfLines={1}>{v}</Text>
+    <Text style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{l}</Text>
   </View>
 );

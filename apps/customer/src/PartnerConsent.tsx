@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { api, useAuth, Card, Btn, Row, T, C } from './kit';
+import { api, useAuth, Card, Btn, Row, T, C, TickBox } from './kit';
+import { Zap } from 'lucide-react-native';
 
 export type Partner = { name: string; offer: string; text: string } | null | undefined;
 
@@ -24,14 +25,8 @@ export function ConsentTick({ partner, value, onChange }: { partner: Partner; va
       accessibilityState={{ checked: value }}
       style={{ flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8 }}
     >
-      <View
-        style={{
-          width: 22, height: 22, borderRadius: 5, borderWidth: 2, marginRight: 10, marginTop: 1,
-          borderColor: value ? C.brand : C.line, backgroundColor: value ? C.brand : 'transparent',
-          alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        {value && <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text>}
+      <View style={{ marginRight: 10, marginTop: 1 }}>
+        <TickBox on={value} />
       </View>
       <Text style={{ flex: 1, color: C.ink, lineHeight: 20 }}>{partner.text}</Text>
     </Pressable>
@@ -55,8 +50,8 @@ export function AfterServiceOffer({ partner }: { partner: Partner }) {
     }
   };
   return (
-    <Card style={{ backgroundColor: '#FFFBEB', borderColor: '#FCD34D' }}>
-      <T.h2>⚡ Get more from your solar system</T.h2>
+    <Card style={{ backgroundColor: C.subtle }}>
+      <T.h2 icon={Zap}>Get more from your solar system</T.h2>
       <T.p style={{ marginBottom: 10 }}>{partner.text}</T.p>
       <Row>
         <Btn small title="Yes, share" kind="brand" busy={busy} onPress={() => decide(true)} />

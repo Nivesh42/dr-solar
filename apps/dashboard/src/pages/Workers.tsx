@@ -56,7 +56,7 @@ export default function Workers() {
                     {(w.leave_dates || []).length > 0 && <div className="muted">Leave: {w.leave_dates.join(', ')}</div>}
                   </td>
                   <td>{w.jobs_done}</td>
-                  <td>{w.avg_rating ? `${w.avg_rating} ★` : '—'}</td>
+                  <td>{w.avg_rating ? `${w.avg_rating} / 5` : '—'}</td>
                   <td>
                     <b style={{ color: w.cash_to_settle ? 'var(--bad)' : undefined }}>{formatINR(w.cash_to_settle)}</b>
                     {w.cash_to_settle > 0 && (

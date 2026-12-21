@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { formatINR, currentStageIndex, STATUS_LABELS, type BookingStatus } from '@shared';
 import { api } from '../api';
-import { useLoad, StatusPill, When, Stars, Photos, Modal, SlotPicker, useAction } from '../ui';
+import { useLoad, StatusPill, When, Stars, Photos, Modal, SlotPicker, useAction, ServiceIcon } from '../ui';
+import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
 
 export default function BookingDetail() {
   const { id } = useParams();
@@ -27,7 +28,7 @@ export default function BookingDetail() {
         <div>
           <Link to="/bookings" className="small">← Bookings</Link>
           <h1 style={{ marginTop: 4 }}>
-            {b.service_icon} {b.code} · {b.service_name} <StatusPill s={b.status} />
+            <ServiceIcon code={b.service_code} /> {b.code} · {b.service_name} <StatusPill s={b.status} />
           </h1>
           <div className="muted small">
             {b.plan_name ? `AMC: ${b.plan_name} · visit ${b.visit_no}` : b.is_redo ? 'Free redo visit' : 'One-time booking'} · created{' '}
@@ -52,7 +53,7 @@ export default function BookingDetail() {
           )}
           {['work_submitted', 'issue_raised'].includes(b.status) && (
             <button className="primary" disabled={busy} onClick={() => confirm('Mark this job as completed?') && act(() => api.post(`/admin/bookings/${b.id}/complete`), 'Marked completed')}>
-              ✅ Mark completed
+              <Check className="i" /> Mark completed
             </button>
           )}
           {['assigned', 'on_the_way', 'started', 'quote_pending', 'in_progress'].includes(b.status) && (
@@ -66,13 +67,13 @@ export default function BookingDetail() {
                   !Object.values(b.checklist_results || {}).some(Boolean) && 'checklist',
                 ].filter(Boolean);
                 const msg =
-                  `⚠️ ${b.worker_name || 'The technician'} has NOT submitted this job yet` +
+                  `${b.worker_name || 'The technician'} has NOT submitted this job yet` +
                   (missing.length ? ` (missing: ${missing.join(', ')})` : '') +
                   `.\n\nThe customer won't be able to review before/after photos or rate before completion.\n\nComplete it anyway?`;
                 if (confirm(msg)) act(() => api.post(`/admin/bookings/${b.id}/complete`, { force: true }), 'Marked completed');
               }}
             >
-              ⚠️ Force complete
+              <TriangleAlert className="i" /> Force complete
             </button>
           )}
         </div>
@@ -93,7 +94,7 @@ export default function BookingDetail() {
 
       <div className="grid g3">
         <div className="card">
-          <h3>📅 Schedule</h3>
+          <h3 className="h-icon"><Calendar className="i" /> Schedule</h3>
           <div style={{ fontSize: 16 }}>
             <When date={b.date} slot={b.slot} />
           </div>
@@ -104,7 +105,7 @@ export default function BookingDetail() {
           </div>
         </div>
         <div className="card">
-          <h3>👤 Customer</h3>
+          <h3 className="h-icon"><UserRound className="i" /> Customer</h3>
           <Link to={`/customers/${b.customer_id}`}>
             <b>{b.customer_name || 'Unnamed'}</b>
           </Link>
@@ -113,15 +114,15 @@ export default function BookingDetail() {
             {b.site_label}: {b.address} – {b.pincode}
           </div>
           <div className="small" style={{ marginTop: 6 }}>
-            ☀️ {b.system_kw} kW · {b.panel_count} panels · {b.panel_brand} / {b.inverter_brand}
+            <Sun className="i" /> {b.system_kw} kW · {b.panel_count} panels · {b.panel_brand} / {b.inverter_brand}
           </div>
           <div className="small muted">
             {b.roof_type} · {b.roof_height} · water {b.water_available ? 'available' : 'NOT available'}
           </div>
-          {b.customer_notes && <div className="small" style={{ marginTop: 6 }}>📝 {b.customer_notes}</div>}
+          {b.customer_notes && <div className="small" style={{ marginTop: 6 }}><FileText className="i" /> {b.customer_notes}</div>}
         </div>
         <div className="card">
-          <h3>👷 Technician</h3>
+          <h3 className="h-icon"><HardHat className="i" /> Technician</h3>
           {b.worker_name ? (
             <div>
               <b>{b.worker_name}</b> <span className="small muted">{b.worker_phone}</span>
@@ -157,7 +158,7 @@ export default function BookingDetail() {
 
       <div className="grid g2">
         <div className="card">
-          <h3>💰 Price & payment</h3>
+          <h3 className="h-icon"><Wallet className="i" /> Price & payment</h3>
           <div className="small">
             Estimate shown to customer: {b.payment_mode === 'amc' ? 'Covered by AMC' : `${formatINR(b.estimate_min)} – ${formatINR(b.estimate_max)}`}
           </div>
@@ -193,12 +194,12 @@ export default function BookingDetail() {
           ))}
         </div>
         <div className="card">
-          <h3>⭐ Feedback</h3>
+          <h3 className="h-icon"><Star className="i" /> Feedback</h3>
           <Stars n={b.rating} /> {b.review && <div className="small">“{b.review}”</div>}
           {b.completed_by && <div className="small muted">Completed by: {b.completed_by}</div>}
           {b.issues.map((i: any) => (
             <div key={i.id} className="err" style={{ marginTop: 8 }}>
-              🚩 {i.description} {i.wants_redo && <b>(wants redo)</b>} — <i>{i.status}</i>{' '}
+              <Flag className="i" /> {i.description} {i.wants_redo && <b>(wants redo)</b>} — <i>{i.status}</i>{' '}
               <Link to="/issues">Handle →</Link>
             </div>
           ))}
@@ -207,24 +208,24 @@ export default function BookingDetail() {
 
       <div className="grid g2">
         <div className="card">
-          <h3>📷 Before</h3>
+          <h3 className="h-icon"><Camera className="i" /> Before</h3>
           <Photos urls={b.before_photos} />
-          <h3 style={{ marginTop: 14 }}>📷 After</h3>
+          <h3 style={{ marginTop: 14 }} className="h-icon"><Camera className="i" /> After</h3>
           <Photos urls={b.after_photos} />
         </div>
         <div className="card">
-          <h3>✅ Checklist</h3>
+          <h3 className="h-icon"><ListChecks className="i" /> Checklist</h3>
           {(b.checklist || []).map((c: string) => (
             <div key={c} className="small">
-              {b.checklist_results?.[c] ? '✅' : '⬜'} {c}
+              {b.checklist_results?.[c] ? <SquareCheck className="i" /> : <Square className="i" style={{ color: 'var(--faint)' }} />} {c}
             </div>
           ))}
-          {b.worker_notes && <div className="small" style={{ marginTop: 8 }}>📝 Technician notes: {b.worker_notes}</div>}
+          {b.worker_notes && <div className="small" style={{ marginTop: 8 }}><FileText className="i" /> Technician notes: {b.worker_notes}</div>}
         </div>
       </div>
 
       <div className="card">
-        <h3>🕒 Timeline</h3>
+        <h3 className="h-icon"><History className="i" /> Timeline</h3>
         <ul className="timeline">
           {b.events.map((e: any) => (
             <li key={e.id}>

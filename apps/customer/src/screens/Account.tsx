@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, apiHost } from '../kit';
+import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, ListRow, apiHost } from '../kit';
+import { Bell, Lock, LogOut, Phone, Trash2 } from 'lucide-react-native';
 import { usePartnerConsent } from '../PartnerConsent';
 
 export default function Account() {
@@ -68,8 +69,8 @@ export default function Account() {
       <Screen>
         <T.h1>Account</T.h1>
         <Card>
-          <T.muted>Mobile</T.muted>
-          <T.p style={{ marginBottom: 12 }}>{user?.phone ? `+91 ${user.phone}` : 'Not linked'}</T.p>
+          <T.label>Mobile</T.label>
+          <T.p style={{ marginBottom: 14, marginTop: 4 }}>{user?.phone ? `+91 ${user.phone}` : 'Not linked'}</T.p>
           <Input label="Name" value={name} onChangeText={setName} />
           <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <Btn
@@ -88,26 +89,18 @@ export default function Account() {
           <Card>
             <Row style={{ justifyContent: 'space-between' }}>
               <View style={{ flex: 1, paddingRight: 10 }}>
-                <T.p style={{ fontWeight: '700' }}>Share with {partner?.name || 'our partner'}</T.p>
+                <T.p style={{ fontWeight: '600' }}>Share with {partner?.name || 'our partner'}</T.p>
                 <T.muted>{partner?.text || 'Your details are shared with our partner.'}</T.muted>
               </View>
               <Switch value={consent.sharing} disabled={sharingBusy} onValueChange={toggleSharing} />
             </Row>
           </Card>
         )}
-        <Card onPress={() => nav.navigate('Notifications')}>
-          <T.p>🔔 Notifications ›</T.p>
-        </Card>
-        {support && (
-          <Card onPress={() => Linking.openURL(`tel:${support.replace(/\s/g, '')}`)}>
-            <T.p>📞 Call support: {support}</T.p>
-          </Card>
-        )}
-        <Card onPress={() => Linking.openURL(`${apiHost()}/privacy`)}>
-          <T.p>🔒 Privacy policy ›</T.p>
-        </Card>
-        <Btn title="Log out" kind="danger" onPress={signOut} />
-        <Btn title="Delete account" kind="ghost" style={{ marginTop: 12 }} busy={deleting} onPress={confirmDelete} />
+        <ListRow icon={Bell} title="Notifications" onPress={() => nav.navigate('Notifications')} />
+        {support && <ListRow icon={Phone} title={`Call support · ${support}`} onPress={() => Linking.openURL(`tel:${support.replace(/\s/g, '')}`)} />}
+        <ListRow icon={Lock} title="Privacy policy" onPress={() => Linking.openURL(`${apiHost()}/privacy`)} />
+        <Btn title="Log out" kind="ghost" icon={LogOut} style={{ marginTop: 8 }} onPress={signOut} />
+        <Btn title="Delete account" kind="danger" icon={Trash2} style={{ marginTop: 10 }} busy={deleting} onPress={confirmDelete} />
         <T.muted style={{ textAlign: 'center', marginTop: 16 }}>
           {demoMode ? `Dr Solar demo · server ${apiHost()}` : 'Dr Solar v1.0.0'}
         </T.muted>
