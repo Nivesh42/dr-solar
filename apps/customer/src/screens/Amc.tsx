@@ -5,6 +5,7 @@ import { formatDate, formatINR, SLOT_LABEL } from '@shared';
 import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Btn, Divider, C, ServiceIcon, LoadState } from '../kit';
 import { CircleCheck, Repeat } from 'lucide-react-native';
 import { PaySheet } from './BookingDetail';
+import InvoiceButton from '../InvoiceButton';
 
 export default function Amc() {
   const nav = useNavigation<any>();
@@ -49,6 +50,7 @@ export default function Amc() {
                 ) : (
                   <T.muted style={{ marginTop: 8 }}>Pay {formatINR(s.price)} to the technician by cash or UPI at your first visit.</T.muted>
                 ))}
+              {(s.invoices || []).map((i: any) => <InvoiceButton key={i.id} invoice={i} />)}
               <Divider />
               {s.visits.map((v: any) => (
                 <Row key={v.id} style={{ justifyContent: 'space-between', paddingVertical: 8 }}>

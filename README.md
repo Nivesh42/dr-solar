@@ -60,3 +60,24 @@ Jobs left in *Work done – please review* auto‑complete after 48 h (Settings)
 | Photos | `storage/uploads` | S3‑compatible bucket |
 
 Env vars (server): `PORT` (4000), `ADMIN_PASSWORD` (admin123), `JWT_SECRET`, `DEMO_MODE` (true – returns OTP to the app).
+
+## Phone notifications (Firebase, free)
+
+Android only wakes a closed app through Google's Firebase, so both apps need it. The dashboard's alerts do not.
+
+1. On https://console.firebase.google.com create one project (no billing needed) and add two Android apps:
+   `com.drsolar.customer` and `com.drsolar.partner`.
+2. Download `google-services.json` and put a copy in `apps/customer/` and in `apps/worker/` (git ignores it).
+3. Firebase > Project settings > Service accounts > Generate new private key. This file is secret: never commit or share it.
+4. On https://expo.dev open each project > Credentials > Android > the package name > FCM V1 service account key > upload that file.
+5. Build both apps again. A build made without `google-services.json` works but gets no notifications.
+
+## Working while the server sleeps or without signal
+
+The apps keep everything they load on the phone, and save each action there before sending it (`src/offline.ts`, identical in
+both apps). Actions go out in order while the app is open. The server runs each action once, using its `Idempotency-Key`.
+
+## Invoices and policies
+
+Business name, address, GST number and rate, SAC, support email and the terms and cancellation texts are edited in the
+dashboard under Settings. Set them before the first payment: an issued invoice keeps the details it was issued with.

@@ -4,7 +4,7 @@ import { useAuth, useLoad, Screen, Card, T, Row, Btn, Divider, C, apiHost, Stars
 import { Check, LogOut } from 'lucide-react-native';
 
 export default function Earnings() {
-  const { user, signOut } = useAuth();
+  const { user, askSignOut } = useAuth();
   const { data: e, refresh, refreshing } = useLoad<any>('/worker/earnings', 15000);
   const cat = useLoad<any>('/catalog');
   const demoMode = !!cat.data?.settings?.demo_mode;
@@ -61,7 +61,7 @@ export default function Earnings() {
         <T.label style={{ marginBottom: 8 }}>Appearance</T.label>
         <ThemePicker />
       </Card>
-      <Btn title="Log out" kind="ghost" icon={LogOut} onPress={signOut} />
+      <Btn title="Log out" kind="ghost" icon={LogOut} onPress={askSignOut} />
       <T.muted style={{ textAlign: 'center', marginTop: 12 }}>
         {demoMode ? `Dr Solar Partner demo · server ${apiHost()}` : 'Dr Solar Partner v1.0.0'}
       </T.muted>

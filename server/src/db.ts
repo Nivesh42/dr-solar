@@ -246,6 +246,19 @@ export const DEFAULT_SETTINGS: Record<string, any> = {
   sponsor_text: 'Solar solutions for your home and business.',
   sponsor_phone: '',
   sponsor_url: '',
+  // Business details for invoices and legal pages (empty = fall back to the server's env values)
+  legal_name: '',
+  legal_address: '',
+  support_email: '',
+  grievance_officer: '',
+  invoice_gstin: '',
+  invoice_gst_rate: 18,
+  invoice_sac: '',
+  invoice_prefix: 'DS',
+  invoice_note: 'Thank you for choosing us.',
+  // Empty = the built-in text (see business.ts)
+  terms_text: '',
+  cancellation_text: '',
 };
 
 /** Advances booking_code_seq past any existing DSxxxx codes (e.g. from demo seeding). */

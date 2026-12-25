@@ -11,7 +11,7 @@
     "seed": "tsx src/seed.ts",
     "reset": "tsx src/seed.ts --reset",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/tests/sprint1a.test.ts src/tests/sprint1b.test.ts src/tests/sprint1c.test.ts src/tests/sprint2a.test.ts src/tests/sprint2b.test.ts src/tests/sprint3.test.ts src/tests/supabase-storage.test.ts src/tests/store-compliance.test.ts src/tests/partner.test.ts src/tests/e2e-flow.test.ts src/tests/changes-dec22.test.ts src/tests/google-phone.test.ts src/tests/delete-setup.test.ts src/tests/launch-dec25.test.ts src/tests/google-only.test.ts"
+    "test": "tsx --test src/tests/sprint1a.test.ts src/tests/sprint1b.test.ts src/tests/sprint1c.test.ts src/tests/sprint2a.test.ts src/tests/sprint2b.test.ts src/tests/sprint3.test.ts src/tests/supabase-storage.test.ts src/tests/store-compliance.test.ts src/tests/partner.test.ts src/tests/e2e-flow.test.ts src/tests/changes-dec22.test.ts src/tests/google-phone.test.ts src/tests/delete-setup.test.ts src/tests/launch-dec25.test.ts src/tests/google-only.test.ts src/tests/finish-dec25.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.0",
@@ -22,7 +22,8 @@
     "leaflet": "^1.9.4",
     "multer": "^2.0.0",
     "pg": "^8.23.1",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/archiver": "^8.0.0",
@@ -32,6 +33,7 @@
     "@types/multer": "^1.4.12",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }

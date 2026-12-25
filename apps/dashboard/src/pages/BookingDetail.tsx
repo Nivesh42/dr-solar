@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { formatINR, currentStageIndex, isMissed, isOverdue, slotPassed, STATUS_LABELS, type BookingStatus } from '@shared';
 import { api } from '../api';
 import PriceEditor from './PriceEditor';
+import { openInvoice } from './Invoices';
 import { useLoad, StatusPill, When, Stars, Photos, Modal, SlotPicker, useAction, ServiceIcon } from '../ui';
 import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, MapPin, Repeat, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
 
@@ -220,6 +221,11 @@ export default function BookingDetail() {
             {b.amount_due?.total > 0 && <span style={{ color: 'var(--bad)' }}> · Due: {formatINR(b.amount_due.total)}</span>}
           </div>
           <PriceEditor b={b} onSaved={reload} />
+          {b.invoices?.length > 0 && (
+            <div className="row" style={{ gap: 8, margin: '8px 0', flexWrap: 'wrap' }}>
+              {b.invoices.map((i: any) => <button key={i.id} onClick={() => run(() => openInvoice(i.id))}>Invoice {i.number}</button>)}
+            </div>
+          )}
           {b.payments.map((p: any) => (
             <div key={p.id} className="small muted">
               {new Date(p.created_at).toLocaleString('en-IN')} — {formatINR(p.amount)} via {p.method}

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { q, one, tx, json, todayIST } from '../db.js';
-import { h, bad, notFound, tooMany, auth, notify, notifyAdmin, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL, HttpError } from '../lib.js';
+import { h, bad, notFound, auth, notify, notifyAdmin, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL, HttpError } from '../lib.js';
 import { rateLimit, safeEqual } from '../security.js';
 import { isSafeUploadUrl } from '../storage.js';
 import { amountDue, recordPayment, parseLocation } from './customer.js';
@@ -74,14 +74,14 @@ workerRouter.post(
       if (!cur) throw notFound('Job not found');
       if (!['assigned', 'on_the_way'].includes(cur.status)) throw bad('Job cannot be started now');
       if (Number(cur.start_otp_attempts || 0) >= MAX_START_OTP_ATTEMPTS) {
-        throw tooMany('Start OTP locked after too many wrong attempts. Contact admin for assistance.');
+        throw new HttpError(423, 'Start OTP locked after too many wrong attempts. Contact admin for assistance.');
       }
       if (!submittedOtp || !safeEqual(submittedOtp, cur.start_otp)) {
         const nextAttempts = Number(cur.start_otp_attempts || 0) + 1;
         await q(`UPDATE bookings SET start_otp_attempts=$2 WHERE id=$1`, [cur.id, nextAttempts]);
         const err =
           nextAttempts >= MAX_START_OTP_ATTEMPTS
-            ? tooMany('Start OTP locked after too many wrong attempts. Contact admin for assistance.')
+            ? new HttpError(423, 'Start OTP locked after too many wrong attempts. Contact admin for assistance.')
             : bad('Wrong OTP. Ask the customer for the 4-digit OTP shown in their app.');
         return { error: err, booking: null };
       }
@@ -143,9 +143,12 @@ workerRouter.post(
   '/jobs/:id/photos',
   h(async (req) => {
     const kind = req.body.kind === 'after' ? 'after_photos' : 'before_photos';
-    if (!Array.isArray(req.body.urls)) throw bad('urls must be an array');
-    if (req.body.urls.length > 20) throw bad('Maximum 20 photos allowed per section');
-    for (const u of req.body.urls) {
+    // `add`/`remove` change the saved list, so photos sent late from a phone never wipe others. `urls` replaces it all (older apps).
+    const add: string[] = Array.isArray(req.body.add) ? req.body.add : [];
+    const remove: string[] = Array.isArray(req.body.remove) ? req.body.remove : [];
+    const replaceAll = Array.isArray(req.body.urls);
+    if (!replaceAll && !add.length && !remove.length) throw bad('urls must be an array');
+    for (const u of replaceAll ? req.body.urls : add) {
       if (!isSafeUploadUrl(u)) throw bad('Invalid photo URL');
     }
 
@@ -155,7 +158,9 @@ workerRouter.post(
       if (!EDITABLE_WORK_STATUSES.includes(cur.status)) {
         throw bad('Photos can only be updated while the job is in progress');
       }
-      await q(`UPDATE bookings SET ${kind}=$2 WHERE id=$1`, [cur.id, json(req.body.urls)]);
+      const list: string[] = replaceAll ? req.body.urls : [...new Set<string>([...(cur[kind] || []), ...add])].filter((u) => !remove.includes(u));
+      if (list.length > 20) throw bad('Maximum 20 photos allowed per section');
+      await q(`UPDATE bookings SET ${kind}=$2 WHERE id=$1`, [cur.id, json(list)]);
       return cur;
     });
 
@@ -215,6 +220,11 @@ workerRouter.post(
   h(async (req) => {
     const b = await myJob(req);
     const method = req.body.method === 'upi' ? 'upi' : 'cash';
+    // The phone may send this later: only record what the technician actually confirmed receiving.
+    if (req.body.amount !== undefined) {
+      const due = (await amountDue(b)).total;
+      if (due > 0 && Number(req.body.amount) !== due) throw new HttpError(409, `The amount to collect is now ₹${due}, not ₹${Number(req.body.amount)}. Check with the office, then confirm again.`);
+    }
     const { amount } = await recordPayment(b, method, req.user!.id);
     await notify(b.customer_id, ['push', 'email'], 'Payment received', `₹${amount} received by ${method.toUpperCase()} for ${b.code}.`);
     await notifyAdmin('Payment collected', `${b.worker_name} collected ₹${amount} (${method}) for ${b.code}`);

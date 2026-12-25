@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { SLOT_LABEL } from '@shared';
+import { SLOT_LABEL, slotPassed } from '@shared';
 import { api, T, C, Chip, Btn } from './kit';
+import { readCache } from './offline';
 
 type Day = { date: string; slots: { slot: string; available: boolean }[] };
 
@@ -13,6 +14,16 @@ function formatDayPartsIST(ymd: string) {
     dayNum: dt.toLocaleDateString('en-IN', { day: 'numeric', timeZone: 'Asia/Kolkata' }),
     month: dt.toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' }),
   };
+}
+
+/** Dates and times to choose from while the server is not answering: the next 14 days, minus slots already over. */
+async function guessDays(): Promise<Day[]> {
+  const times: string[] | undefined = (await readCache<any>('/catalog'))?.settings?.slot_times;
+  if (!times?.length) return [];
+  return Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(Date.now() + 5.5 * 3600_000 + i * 86_400_000).toISOString().slice(0, 10); // India time
+    return { date, slots: times.map((slot) => ({ slot, available: !slotPassed(date, slot) })) };
+  });
 }
 
 /** Calendar strip of the next days + available slots for a site. */
@@ -31,27 +42,44 @@ export default function SlotGrid({
   const [error, setError] = useState<string | null>(null);
   const [date, setDate] = useState<string | undefined>(value.date);
 
+  const [guessed, setGuessed] = useState(false);
   const loadSlots = useCallback(() => {
     let active = true;
+    let answered = false;
     setDays(null);
     setError(null);
+    setGuessed(false);
+    const show = (d: Day[]) => {
+      setDays(d);
+      setDate((cur) => {
+        if (cur && d.some((x) => x.date === cur && x.slots.some((s) => s.available))) return cur;
+        const pref = near ? d.find((x) => x.date >= near && x.slots.some((s) => s.available)) : null;
+        return (pref || d.find((x) => x.slots.some((s) => s.available)))?.date;
+      });
+    };
+    const guess = async () => {
+      const d = await guessDays();
+      if (!active || answered || !d.length) return false;
+      setGuessed(true);
+      show(d);
+      return true;
+    };
+    const slow = setTimeout(() => void guess(), 4000);
     api
       .get<Day[]>(`/slots?siteId=${siteId}`)
       .then((d) => {
         if (!active) return;
-        setDays(d);
-        setDate((cur) => {
-          if (cur && d.some((x) => x.date === cur && x.slots.some((s) => s.available))) return cur;
-          const pref = near ? d.find((x) => x.date >= near && x.slots.some((s) => s.available)) : null;
-          return (pref || d.find((x) => x.slots.some((s) => s.available)))?.date;
-        });
+        answered = true;
+        setGuessed(false);
+        show(d);
       })
-      .catch((e: any) => {
-        if (!active) return;
-        setError(e?.message || 'Could not load available slots. Check your connection.');
-      });
+      .catch(async (e: any) => {
+        if (active && !(await guess()) && active) setError(e?.message || 'Could not load available slots. Check your connection.');
+      })
+      .finally(() => clearTimeout(slow));
     return () => {
       active = false;
+      clearTimeout(slow);
     };
   }, [siteId, near]);
 
@@ -70,6 +98,7 @@ export default function SlotGrid({
   const day = days.find((d) => d.date === date);
   return (
     <View>
+      {guessed && <T.muted style={{ marginBottom: 10 }}>We are still connecting. Pick your preferred time; we will confirm it, or ask you to choose again if it is full.</T.muted>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
         {days.map((d) => {
           const { weekday, dayNum, month } = formatDayPartsIST(d.date);

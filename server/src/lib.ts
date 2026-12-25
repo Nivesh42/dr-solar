@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import { q, one, tx, json, getSetting, todayIST, nowTimeIST } from './db.js';
 import { hashPassword } from './security.js';
 import { dispatchChannel, type NotifyMeta } from './messaging.js';
+import { pushToAdmins } from './webPush.js';
+import { issueInvoices } from './invoices.js';
 
 export const DEMO_MODE = process.env.DEMO_MODE !== 'false';
 export const JWT_SECRET = process.env.JWT_SECRET || 'dr-solar-demo-secret';
@@ -184,6 +186,11 @@ export async function notify(
   to?: string,
   meta?: NotifyMeta,
 ) {
+  title = plainTitle(title);
+  if (channels.includes('push') && !meta?.data) {
+    const bookingId = await bookingIdIn(body);
+    if (bookingId) meta = { ...meta, data: { bookingId } };
+  }
   let phoneDest = to || '';
   let emailDest = to && /^\S+@\S+\.\S+$/.test(to) ? to : '';
   if (userId) {
@@ -211,8 +218,18 @@ export async function notify(
   }
 }
 
+/** Finds the booking a message is about (by its DSxxxx code), so tapping the notification opens it. */
+async function bookingIdIn(text: string): Promise<number | null> {
+  const code = /\bDS\d+\b/.exec(text)?.[0];
+  return code ? (await one<{ id: number }>(`SELECT id FROM bookings WHERE code=$1`, [code]))?.id ?? null : null;
+}
+const plainTitle = (t: string) => t.replace(/\p{Extended_Pictographic}\uFE0F?/gu, '').trim();
+
 export async function notifyAdmin(title: string, body: string) {
+  title = plainTitle(title);
   await q(`INSERT INTO messages(channel, user_id, "to", title, body) VALUES ('push', NULL, 'admin', $1, $2)`, [title, body]);
+  const id = await bookingIdIn(body);
+  await pushToAdmins(title, body, id ? `/bookings/${id}` : '/');
 }
 
 /** Cryptographically secure numeric OTP generator. */
@@ -416,6 +433,8 @@ export async function bookingDetail(id: number) {
   b.events = await q(`SELECT * FROM booking_events WHERE booking_id=$1 ORDER BY at`, [id]);
   b.issues = await q(`SELECT * FROM issues WHERE booking_id=$1 ORDER BY created_at`, [id]);
   b.payments = await q(`SELECT * FROM payments WHERE booking_id=$1 ORDER BY created_at`, [id]);
+  if (b.payments.length) await issueInvoices().catch((e) => console.error('[invoice]', e?.message));
+  b.invoices = await q(`SELECT id, number, amount, issued_at FROM invoices WHERE booking_id=$1 ORDER BY id`, [id]);
   b.paid_amount = b.payments.filter((p: any) => p.status === 'success').reduce((a: number, p: any) => a + p.amount, 0);
   return b;
 }

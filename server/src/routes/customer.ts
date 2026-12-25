@@ -8,6 +8,8 @@ import {
 
 import { partnerConfig, setPartnerConsent } from '../partner.js';
 import { getRazorpayConfig } from '../payments.js';
+import { businessDetails } from '../business.js';
+import { invoiceById, invoiceHtml, issueInvoices } from '../invoices.js';
 
 export const customerRouter = Router();
 const C = auth('customer');
@@ -86,6 +88,12 @@ export async function amountDue(b: any) {
   return { booking, subscription, total: booking + subscription };
 }
 
+/** The same shape as GET /bookings/:id, so the app can show an action's result straight away. */
+const withAmountDue = async (id: number) => {
+  const b = await bookingDetail(id);
+  return { ...b, amount_due: await amountDue(b) };
+};
+
 /** Human message describing the latest payment on a booking, e.g. "already paid ₹550 online by the customer at 12:35 pm". */
 async function lastPaymentNote(bookingId: number) {
   const p = await one<any>(
@@ -141,7 +149,9 @@ export async function recordPayment(b: any, method: 'online' | 'cash' | 'upi', c
 // ---------------- catalogue & lookups ----------------
 customerRouter.get(
   '/catalog',
-  h(async () => ({
+  h(async () => {
+    const biz = await businessDetails();
+    return {
     serviceTypes: await q(`SELECT * FROM service_types WHERE active ORDER BY sort, id`),
     plans: await q(`SELECT * FROM amc_plans WHERE active ORDER BY base_price`),
     zones: await q(`SELECT id, name FROM zones WHERE active ORDER BY name`),
@@ -149,14 +159,16 @@ customerRouter.get(
       slot_times: await getSetting('slot_times'),
       business_name: await getSetting('business_name'),
       demo_mode: DEMO_MODE,
-      support_phone: await getSetting('support_phone'),
+      support_phone: biz.phone,
+      support_email: biz.email,
       auto_complete_hours: await getSetting('auto_complete_hours'),
       // Apps hide "Pay online" until Razorpay keys are set (demo mode uses the simulated checkout).
       online_payments: getRazorpayConfig().enabled || DEMO_MODE,
     },
     partner: await partnerConfig(),
     sponsor: await sponsorConfig(),
-  })),
+    };
+  }),
 );
 
 // Opt-in sharing with the partner business (see partner.ts). Unticked by default; withdrawable any time.
@@ -166,6 +178,17 @@ customerRouter.post(
   h(async (req) => {
     const source = ['site_form', 'after_service', 'account'].includes(req.body?.source) ? req.body.source : 'account';
     return tx(() => setPartnerConsent(req.user!.id, req.body?.granted === true, source));
+  }),
+);
+
+// The customer's own invoices. `html` is turned into a PDF on the phone.
+customerRouter.get(
+  '/invoices/:id',
+  C,
+  h(async (req) => {
+    const inv = await invoiceById(Number(req.params.id), req.user!.id);
+    if (!inv) throw notFound('Invoice not found');
+    return { id: inv.id, number: inv.number, html: invoiceHtml(inv) };
   }),
 );
 
@@ -326,7 +349,7 @@ customerRouter.post(
 
     await notify(req.user!.id, ['push', 'whatsapp', 'sms'], 'Booking confirmed 🎉', `Your booking ${b.code} is confirmed for ${date} (${slot}). We'll assign a technician soon.`);
     await notifyAdmin('New booking', `${b.code} on ${date} ${slot} – needs a technician`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -381,7 +404,7 @@ customerRouter.post(
     });
 
     await notifyAdmin('Visit scheduled', `${b.code} scheduled for ${date} ${slot} – needs a technician`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -401,7 +424,7 @@ customerRouter.post(
 
     if (b.worker_id) await notify(b.worker_id, ['push'], 'Job cancelled', `${b.code} was cancelled by the customer.`);
     await notifyAdmin('Booking cancelled', `${b.code} cancelled by customer`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -417,6 +440,10 @@ customerRouter.post(
       const cur = await one<any>(`SELECT * FROM bookings WHERE id=$1 AND customer_id=$2 FOR UPDATE`, [req.params.id, req.user!.id]);
       if (!cur) throw notFound('Booking not found');
       if (cur.quote_status !== 'pending') throw bad('No price waiting for approval');
+      // The answer may arrive late from a phone: it must be about the price the customer actually saw.
+      if (req.body?.amount !== undefined && Number(req.body.amount) !== cur.final_amount) {
+        throw new HttpError(409, `The price has changed to ₹${cur.final_amount}. Please check it and answer again.`);
+      }
       await q(`UPDATE bookings SET quote_status=$2 WHERE id=$1`, [cur.id, approve ? 'approved' : 'rejected']);
       // Old bookings may still sit in quote_pending from the technician-quote flow; move them on.
       if (cur.status === 'quote_pending') await setStatus(cur.id, 'in_progress', 'customer', approve ? 'Price approved' : 'Price rejected');
@@ -428,7 +455,7 @@ customerRouter.post(
       await notify(b.worker_id, ['push'], 'Final price approved', `${b.code}: customer approved ₹${b.final_amount}.`);
     }
     await notifyAdmin(approve ? 'Price approved' : 'Price rejected', `${b.code}: customer ${approve ? 'approved' : 'rejected'} ₹${b.final_amount}`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -480,7 +507,7 @@ customerRouter.post(
     const threshold = await getSetting<number>('low_rating_threshold');
     if (rating <= threshold) await notifyAdmin('⚠️ Low rating', `${b.code} rated ${rating}★ by ${b.customer_name || 'customer'}: ${req.body.review || ''}`);
     if (b.worker_id) await notify(b.worker_id, ['push'], 'New rating', `${b.code}: ${rating}★`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -503,7 +530,7 @@ customerRouter.post(
 
     await notifyAdmin('🚩 Issue raised', `${b.code}: ${req.body.description}${req.body.wantsRedo ? ' (requests redo visit)' : ''}`);
     await notify(b.customer_id, ['push', 'whatsapp'], 'We got your complaint', `Sorry about ${b.code}. Our team will contact you shortly.`);
-    return bookingDetail(b.id);
+    return withAmountDue(b.id);
   }),
 );
 
@@ -569,6 +596,8 @@ customerRouter.get(
        WHERE sub.customer_id=$1 ORDER BY sub.id DESC`,
       [req.user!.id],
     );
+    await issueInvoices().catch((e) => console.error('[invoice]', e?.message));
+    for (const s of subs) s.invoices = await q(`SELECT id, number FROM invoices WHERE subscription_id=$1 ORDER BY id`, [s.id]);
     for (const s of subs) s.visits = await q(`${BOOKING_LIST_SQL} WHERE b.subscription_id=$1 ORDER BY b.visit_no`, [s.id]);
     return subs;
   }),

@@ -1,7 +1,10 @@
+import { useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatDate, isOverdue, SLOT_LABEL } from '@shared';
 import { useLoad, Screen, Card, T, Row, Pill, C, ServiceIcon, IconText, LoadState } from '../kit';
+import { prefetch, useOffline, withPending } from '../offline';
+import PushNotice from '../PushNotice';
 import { Coffee, MapPin, Sun, UserRound } from 'lucide-react-native';
 
 export default function Jobs() {
@@ -9,8 +12,15 @@ export default function Jobs() {
   const { params } = useRoute<any>();
   const scope = params?.scope || 'today';
   const { data, error, reload, refresh, refreshing } = useLoad<any[]>(`/worker/jobs?scope=${scope}`, 10000);
+  useOffline();
+  // Keep the details of open jobs on the phone, so they can be done without signal.
+  const open = (scope === 'done' ? [] : data || []).filter((j) => !['completed', 'cancelled'].includes(j.status)).map((j) => j.id).join();
+  useEffect(() => {
+    if (open) void prefetch(open.split(',').map((id) => `/worker/jobs/${id}`));
+  }, [open]);
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
+      {scope === 'today' && <PushNotice ask text="You will not hear about new jobs unless you open the app." />}
       <LoadState q={{ data, error, reload }} />
       {data && !data.length && (
         <Card>
@@ -20,7 +30,7 @@ export default function Jobs() {
           </Row>
         </Card>
       )}
-      {data?.map((j) => (
+      {data?.map((row) => withPending(row, `job:${row.id}`)).map((j) => (
         <Card key={j.id} onPress={() => nav.navigate('JobDetail', { id: j.id })} style={j.status === 'assigned' && scope === 'today' ? { borderLeftWidth: 4, borderLeftColor: C.ink } : undefined}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '700', fontSize: 17, color: C.ink, letterSpacing: -0.2 }}>{SLOT_LABEL(j.slot)}</Text>

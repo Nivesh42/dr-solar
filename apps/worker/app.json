@@ -39,6 +39,14 @@
         {
           "locationWhenInUsePermission": "Dr Solar Partner uses your location at the job site to save its exact map pin."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0A0A0A",
+          "defaultChannel": "default"
+        }
       ]
     ],
     "owner": "drsolar",

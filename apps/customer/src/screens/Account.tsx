@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Platform, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { api, useAuth, useBusy, useLoad, Screen, SafeTop, Card, Btn, Input, T, Row, ListRow, apiHost, ThemePicker } from '../kit';
-import { Bell, Lock, LogOut, Phone, Trash2 } from 'lucide-react-native';
+import { Bell, CalendarX, FileText, Lock, LogOut, Mail, Phone, Trash2 } from 'lucide-react-native';
 import { usePartnerConsent } from '../PartnerConsent';
 
 export default function Account() {
   const nav = useNavigation<any>();
-  const { user, setUser, signOut } = useAuth();
+  const { user, setUser, signOut, askSignOut } = useAuth();
   const cat = useLoad<any>('/catalog');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -65,6 +65,7 @@ export default function Account() {
   };
 
   const support = cat.data?.settings?.support_phone;
+  const supportEmail = cat.data?.settings?.support_email;
   const demoMode = !!cat.data?.settings?.demo_mode;
 
   return (
@@ -111,8 +112,11 @@ export default function Account() {
         </Card>
         <ListRow icon={Bell} title="Notifications" onPress={() => nav.navigate('Notifications')} />
         {support && <ListRow icon={Phone} title={`Call support · ${support}`} onPress={() => Linking.openURL(`tel:${support.replace(/\s/g, '')}`)} />}
+        {supportEmail && <ListRow icon={Mail} title={`Email support · ${supportEmail}`} onPress={() => Linking.openURL(`mailto:${supportEmail}`)} />}
+        <ListRow icon={FileText} title="Terms of service" onPress={() => Linking.openURL(`${apiHost()}/terms`)} />
+        <ListRow icon={CalendarX} title="Cancellation & refunds" onPress={() => Linking.openURL(`${apiHost()}/cancellation-policy`)} />
         <ListRow icon={Lock} title="Privacy policy" onPress={() => Linking.openURL(`${apiHost()}/privacy`)} />
-        <Btn title="Log out" kind="ghost" icon={LogOut} style={{ marginTop: 8 }} onPress={signOut} />
+        <Btn title="Log out" kind="ghost" icon={LogOut} style={{ marginTop: 8 }} onPress={askSignOut} />
         <Btn title="Delete account" kind="danger" icon={Trash2} style={{ marginTop: 10 }} busy={deleting} onPress={confirmDelete} />
         <T.muted style={{ textAlign: 'center', marginTop: 16 }}>
           {demoMode ? `Dr Solar demo · server ${apiHost()}` : 'Dr Solar v1.0.0'}

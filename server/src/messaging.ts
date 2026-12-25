@@ -185,6 +185,8 @@ async function sendExpoPush(userId: number | null, title: string, body: string, 
   const messages = rows.map((r) => ({
     to: r.token,
     sound: 'default',
+    priority: 'high', // wakes a sleeping phone
+    channelId: 'default',
     title,
     body,
     data: meta?.data || {},

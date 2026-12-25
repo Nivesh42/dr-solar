@@ -1,5 +1,5 @@
 import { Router, type Response } from 'express';
-import { getSetting } from '../db.js';
+import { businessDetails, policyText } from '../business.js';
 import { partnerConfig } from '../partner.js';
 import { sponsorConfig } from '../lib.js';
 import { smsLoginEnabled } from './auth.js';
@@ -17,11 +17,8 @@ const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 async function details() {
-  const name = process.env.LEGAL_BUSINESS_NAME || (await getSetting<string>('business_name').catch(() => '')) || 'Dr Solar';
-  const phone = process.env.SUPPORT_PHONE || (await getSetting<string>('support_phone').catch(() => '')) || '';
-  const email = process.env.SUPPORT_EMAIL || '';
-  const address = process.env.LEGAL_ADDRESS || 'Udaipur, Rajasthan, India';
-  return { name, phone, email, address };
+  const b = await businessDetails();
+  return { ...b, name: b.legalName };
 }
 
 function page(res: Response, title: string, body: string, opts: { script?: string } = {}) {
@@ -35,17 +32,17 @@ function page(res: Response, title: string, body: string, opts: { script?: strin
 <style>
   body{font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937;max-width:720px;margin:0 auto;padding:24px 20px 64px;background:#fff}
   h1{font-size:1.7rem;margin:.2em 0 .1em}h2{font-size:1.15rem;margin-top:1.8em}
-  .muted{color:#6b7280;font-size:.9rem}a{color:#b45309}
-  .brand{color:#d97706;font-weight:700;letter-spacing:.02em}
+  .muted{color:#6b7280;font-size:.9rem}a{color:#0a0a0a}
+  .brand{color:#0a0a0a;font-weight:700;letter-spacing:.02em}
   ul{padding-left:1.2em}li{margin:.25em 0}
   label{display:block;font-weight:600;margin:14px 0 6px}
   input{font:inherit;width:100%;max-width:320px;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;box-sizing:border-box}
   button{font:inherit;font-weight:600;margin-top:14px;padding:10px 18px;border:0;border-radius:8px;background:#dc2626;color:#fff;cursor:pointer}
-  button.secondary{background:#f59e0b}button:disabled{opacity:.6}
+  button.secondary{background:#0a0a0a}button:disabled{opacity:.6}
   .box{border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px;margin:16px 0;background:#fafafa}
   #msg{margin-top:12px;font-weight:600}
 </style></head>
-<body><div class="brand">☀ Dr Solar</div>${body}</body>${opts.script ? `<script>${opts.script}</script>` : ''}</html>`);
+<body><div class="brand">Dr Solar</div>${body}<p class="muted" style="margin-top:40px"><a href="/terms">Terms</a> · <a href="/cancellation-policy">Cancellation &amp; refunds</a> · <a href="/privacy">Privacy</a> · <a href="/support">Support</a></p></body>${opts.script ? `<script>${opts.script}</script>` : ''}</html>`);
 }
 
 function contactLines(d: Awaited<ReturnType<typeof details>>) {
@@ -82,7 +79,8 @@ We process personal data under India's Digital Personal Data Protection Act, 202
   <li><b>Photos:</b> photos you upload of your panels or site, and before/after photos our technicians take during a visit. Camera and photo library access is used only when you choose to add a photo.</li>
   <li><b>Bookings and service records:</b> visits, AMC plans, quotes, checklists, ratings, reviews and issues you report.</li>
   <li><b>Payments:</b> amount, status and reference numbers. Online payments are handled by Razorpay; we never see or store your card, UPI PIN or bank details.</li>
-  <li><b>Device data:</b> a push notification token so we can send you booking updates.</li>
+  <li><b>Device data:</b> a push notification token, if you allow notifications, so we can send you booking updates.</li>
+  <li><b>On your phone:</b> the app keeps a copy of your bookings, and anything you save while offline, until it is sent. Logging out removes it.</li>
 </ul>
 <p>We do not track your location, and we do not collect your contacts or browsing activity.</p>${
         sponsor
@@ -105,7 +103,7 @@ We process personal data under India's Digital Personal Data Protection Act, 202
 <h2>Who we share it with</h2>
 <ul>
   <li><b>Our technicians:</b> your name, phone number, site address, map pin and booking details, only for visits assigned to them.</li>
-  <li><b>Service providers</b> who process data for us: Razorpay (payments), MSG91 (SMS), WhatsApp messaging providers, Resend (email), Expo (push notifications), Google (sign-in), OpenStreetMap (map images when you place your pin), Supabase (database and photo storage) and Render (hosting).</li>
+  <li><b>Service providers</b> who process data for us: Razorpay (payments), MSG91 (SMS), WhatsApp messaging providers, Resend (email), Expo and Google Firebase (push notifications), Google (sign-in), OpenStreetMap (map images when you place your pin), Supabase (database and photo storage) and Render (hosting).</li>
   <li><b>Authorities,</b> when the law requires it.</li>
 </ul>${
         partner
@@ -143,12 +141,43 @@ Contact us using the details below; we reply within 30 days.</p>
 <p>If we change this policy, we will post the new version here and update the date above.</p>
 
 <h2>Contact (Grievance Officer)</h2>
-<ul>${contactLines(d)}</ul>`,
+<ul>${d.grievanceOfficer ? `<li>${esc(d.grievanceOfficer)}, Grievance Officer</li>` : ''}${contactLines(d)}</ul>`,
     );
   } catch (e) {
     next(e);
   }
 });
+
+/** Plain text to safe HTML: "## " starts a heading, "- " a list item, blank lines separate paragraphs. */
+export function renderPolicy(text: string) {
+  let html = '';
+  let list = false;
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const item = /^[-•]\s+(.*)/.exec(line);
+    if (item && !list) html += '<ul>';
+    if (!item && list) html += '</ul>';
+    list = !!item;
+    if (item) html += `<li>${esc(item[1])}</li>`;
+    else if (line.startsWith('## ')) html += `<h2>${esc(line.slice(3))}</h2>`;
+    else if (line) html += `<p>${esc(line)}</p>`;
+  }
+  return html + (list ? '</ul>' : '');
+}
+
+for (const [path, kind, title] of [
+  ['/terms', 'terms', 'Terms of Service'],
+  ['/cancellation-policy', 'cancellation', 'Cancellation & Refund Policy'],
+] as const) {
+  legalRouter.get(path, async (_req, res, next) => {
+    try {
+      const d = await details();
+      page(res, `${title} – ${d.name}`, `<h1>${esc(title)}</h1>${renderPolicy(await policyText(kind))}<h2>Contact</h2><ul><li>${esc(d.name)}</li>${contactLines(d)}</ul>`);
+    } catch (e) {
+      next(e);
+    }
+  });
+}
 
 legalRouter.get('/support', async (_req, res, next) => {
   try {

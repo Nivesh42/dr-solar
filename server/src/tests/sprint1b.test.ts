@@ -243,18 +243,18 @@ describe('Sprint 1B: Security, Auth, Rate Limiting & Upload Hardening', () => {
     });
     assert.equal(earlyChecklist.status, 400);
 
-    // 5 wrong start OTP guesses -> locks out with 429 on 5th
+    // 5 wrong start OTP guesses -> locks out with 423 on 5th
     const wrongOtp = realStartOtp === '0000' ? '9999' : '0000';
     for (let i = 0; i < 4; i++) {
       const r = await api(`/api/worker/jobs/${bookingId}/start`, { method: 'POST', token: workerToken, body: { otp: wrongOtp } });
       assert.equal(r.status, 400);
     }
     const fifth = await api(`/api/worker/jobs/${bookingId}/start`, { method: 'POST', token: workerToken, body: { otp: wrongOtp } });
-    assert.equal(fifth.status, 429);
+    assert.equal(fifth.status, 423);
 
     // Even the right OTP is now locked
     const afterLock = await api(`/api/worker/jobs/${bookingId}/start`, { method: 'POST', token: workerToken, body: { otp: realStartOtp } });
-    assert.equal(afterLock.status, 429);
+    assert.equal(afterLock.status, 423);
   });
 
   it('6. Prevents overwriting customer rating/review and blocks worker post-submission edits', async () => {

@@ -1,10 +1,12 @@
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { CalendarDays, CircleCheck, MapPin, UserRound } from 'lucide-react-native';
 import { AuthProvider, useAuth, Loading, C, tabIcon, ThemeProvider, useTheme } from './src/kit';
+import SyncBar from './src/SyncBar';
+import { usePushTaps } from './src/push';
 import Login from './src/screens/Login';
 import Jobs from './src/screens/Jobs';
 import JobDetail from './src/screens/JobDetail';
@@ -15,6 +17,8 @@ const Tabs = createBottomTabNavigator();
 
 
 function MainTabs() {
+  const nav = useNavigation<any>();
+  usePushTaps((id) => nav.navigate('JobDetail', { id }));
   return (
     <Tabs.Navigator
       screenOptions={{
@@ -61,7 +65,9 @@ function ThemedNav() {
       theme={{ ...base, colors: { ...base.colors, background: C.bg, card: C.card, text: C.ink, border: C.line, primary: C.ink, notification: C.bad } }}
     >
       <StatusBar style={'light'} />
-      <Root />
+      <SyncBar>
+        <Root />
+      </SyncBar>
     </NavigationContainer>
   );
 }

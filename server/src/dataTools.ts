@@ -19,6 +19,7 @@ const EXPORT_TABLES: { name: string; sql: string }[] = [
   { name: 'booking_events', sql: `SELECT * FROM booking_events ORDER BY id` },
   { name: 'issues', sql: `SELECT * FROM issues ORDER BY id` },
   { name: 'payments', sql: `SELECT * FROM payments ORDER BY id` },
+  { name: 'invoices', sql: `SELECT * FROM invoices ORDER BY id` },
   { name: 'payment_orders', sql: `SELECT * FROM payment_orders ORDER BY id` },
   { name: 'amc_subscriptions', sql: `SELECT * FROM subscriptions ORDER BY id` },
   { name: 'amc_plans', sql: `SELECT * FROM amc_plans ORDER BY id` },
@@ -31,7 +32,7 @@ const EXPORT_TABLES: { name: string; sql: string }[] = [
 
 /** Activity tables emptied by "flush"; setup tables are not in this list. */
 const FLUSH_TABLES = [
-  'booking_events', 'issues', 'payments', 'payment_orders', 'bookings', 'subscriptions', 'sites',
+  'invoices', 'invoice_counters', 'idempotency_keys', 'booking_events', 'issues', 'payments', 'payment_orders', 'bookings', 'subscriptions', 'sites',
   'messages', 'partner_consents', 'otp_codes', 'webhook_events',
 ];
 

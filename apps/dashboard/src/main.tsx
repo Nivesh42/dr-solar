@@ -9,7 +9,7 @@ import './styles.css';
 import { api, getToken, setToken } from './api';
 import { ToastProvider, useLoad } from './ui';
 import {
-  CalendarDays, ClipboardList, Database, Droplets, Menu, Monitor, Moon, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
+  CalendarDays, ClipboardList, Database, Droplets, Menu, Monitor, Moon, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, ReceiptText, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
 } from 'lucide-react';
 import Overview from './pages/Overview';
 import Bookings from './pages/Bookings';
@@ -22,7 +22,9 @@ import Services from './pages/Services';
 import Plans from './pages/Plans';
 import Zones from './pages/Zones';
 import Payments from './pages/Payments';
+import Invoices from './pages/Invoices';
 import Issues from './pages/Issues';
+import { turnAlertsOff } from './alerts';
 import Outbox from './pages/Outbox';
 import Settings from './pages/Settings';
 import PartnerData from './pages/PartnerData';
@@ -161,6 +163,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         <L to="/workers" icon={<HardHat />}>Technicians</L>
         <L to="/amc" icon={<Repeat />}>AMC subscriptions</L>
         <L to="/payments" icon={<Wallet />}>Payments</L>
+        <L to="/invoices" icon={<ReceiptText />}>Invoices</L>
         <L to="/partner" icon={<Handshake />}>Partner data</L>
         <div className="sec">Setup</div>
         <L to="/services" icon={<Droplets />}>Services & stages</L>
@@ -171,8 +174,9 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         <L to="/data" icon={<Database />}>Data</L>
         <a
           href="#"
-          onClick={(e) => {
+          onClick={async (e) => {
             e.preventDefault();
+            await Promise.race([turnAlertsOff().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
             setToken(null);
             onLogout();
           }}
@@ -194,6 +198,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           <Route path="/workers" element={<Workers />} />
           <Route path="/amc" element={<Amc />} />
           <Route path="/payments" element={<Payments />} />
+          <Route path="/invoices" element={<Invoices />} />
           <Route path="/services" element={<Services />} />
           <Route path="/plans" element={<Plans />} />
           <Route path="/zones" element={<Zones />} />

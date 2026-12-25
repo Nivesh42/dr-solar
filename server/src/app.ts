@@ -14,6 +14,7 @@ import { adminRouter } from './routes/admin.js';
 import { paymentsApiRouter, paymentsWebRouter } from './routes/payments.js';
 import { legalRouter } from './routes/legal.js';
 import { mapRouter } from './routes/map.js';
+import { idempotency } from './idempotency.js';
 
 const DEV_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i;
 
@@ -61,6 +62,7 @@ export function createApp(opts: { isReady?: () => boolean; demoMode?: boolean; a
       },
     }),
   );
+  app.use('/api', idempotency);
   app.use((req, _res, next) => {
     if (req.path.startsWith('/api') && process.env.NODE_ENV !== 'test') {
       console.log(`${new Date().toLocaleTimeString()} ${req.method} ${req.path}`);

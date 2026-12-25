@@ -9,6 +9,9 @@ import { amountDue, createBooking } from './customer.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { refundPayment } from '../payments.js';
 import { deleteCustomerAccount } from '../accountDeletion.js';
+import { invoiceById, invoiceHtml, issueInvoices } from '../invoices.js';
+import { DEFAULT_CANCELLATION, DEFAULT_TERMS, isValidGstin } from '../business.js';
+import { pushToAdmins, saveWebPush, webPushPublicKey } from '../webPush.js';
 import { dataSummary, streamDataExport, streamPhotosExport, emptyPhotos, flushActivity } from '../dataTools.js';
 import {
   partnerSummary, leadRows, plantRows, withdrawalRows, toCsv, LEAD_COLUMNS, PLANT_COLUMNS, WITHDRAWAL_COLUMNS,
@@ -778,6 +781,68 @@ adminRouter.get(
   }),
 );
 
+adminRouter.get('/policy-defaults', h(async () => ({ terms: DEFAULT_TERMS, cancellation: DEFAULT_CANCELLATION })));
+
+// ---------------- invoices ----------------
+adminRouter.get(
+  '/invoices',
+  h(async (req, res) => {
+    await issueInvoices();
+    const pg = parsePagination(req, 100, 300);
+    const s = req.query.q ? `%${req.query.q}%` : '%';
+    const where = `(i.number ILIKE $1 OR i.snapshot->'buyer'->>'name' ILIKE $1 OR i.snapshot->'buyer'->>'phone' ILIKE $1 OR i.snapshot->>'ref' ILIKE $1)`;
+    const total = await one<any>(`SELECT count(*)::int AS c FROM invoices i WHERE ${where}`, [s]);
+    const items = await q(
+      `SELECT i.id, i.number, i.amount, i.issued_at, i.booking_id, i.snapshot->'buyer' AS buyer, i.snapshot->>'ref' AS ref, i.snapshot->'tax' AS tax, p.method, p.status AS payment_status
+         FROM invoices i JOIN payments p ON p.id=i.payment_id WHERE ${where} ORDER BY i.id DESC LIMIT $2 OFFSET $3`,
+      [s, pg.limit, pg.offset],
+    );
+    return sendPaginated(res, items, total?.c ?? 0, pg);
+  }),
+);
+adminRouter.get(
+  '/invoices/:id',
+  h(async (req) => {
+    const inv = await invoiceById(Number(req.params.id));
+    if (!inv) throw notFound('Invoice not found');
+    return { id: inv.id, number: inv.number, buyer: inv.snapshot.buyer, html: invoiceHtml(inv) };
+  }),
+);
+// Only the "Bill to" block can be corrected (e.g. a company name and GST number); amounts and number are fixed.
+adminRouter.patch(
+  '/invoices/:id/buyer',
+  h(async (req) => {
+    const inv = await invoiceById(Number(req.params.id));
+    if (!inv) throw notFound('Invoice not found');
+    const f = (k: string, max: number) => String(req.body?.[k] ?? inv.snapshot.buyer[k] ?? '').trim().slice(0, max);
+    const buyer = { name: f('name', 150), phone: f('phone', 20), address: f('address', 400), gstin: f('gstin', 15).toUpperCase() };
+    if (!buyer.name) throw bad('Name is required');
+    if (buyer.gstin && !isValidGstin(buyer.gstin)) throw bad('That GST number is not valid. Check it with the customer.');
+    await q(`UPDATE invoices SET snapshot = jsonb_set(snapshot, '{buyer}', $2::jsonb) WHERE id=$1`, [inv.id, json(buyer)]);
+    return { ok: true };
+  }),
+);
+
+// ---------------- dashboard browser alerts ----------------
+adminRouter.get('/push/key', h(async () => ({ key: await webPushPublicKey() })));
+adminRouter.post(
+  '/push/subscribe',
+  h(async (req) => {
+    const s = req.body;
+    if (!/^https:\/\//.test(String(s?.endpoint)) || !s?.keys?.p256dh || !s?.keys?.auth) throw bad('Invalid browser subscription');
+    await saveWebPush(req.user!.id, s);
+    await pushToAdmins('Alerts are on', 'New bookings, missed slots and problems will appear here.');
+    return { ok: true };
+  }),
+);
+adminRouter.post(
+  '/push/unsubscribe',
+  h(async (req) => {
+    await q(`DELETE FROM web_push_subscriptions WHERE endpoint=$1 AND user_id=$2`, [String(req.body?.endpoint || ''), req.user!.id]);
+    return { ok: true };
+  }),
+);
+
 // ---------------- data tools (superadmin only) ----------------
 adminRouter.get('/data/summary', superadminOnly, h(async () => dataSummary()));
 adminRouter.get(
@@ -821,12 +886,22 @@ adminRouter.put(
   '/settings',
   h(async (req) => {
     // The partner and promotional-space settings are the owner's agreements: only a superadmin may change them.
-    const owned = Object.entries(req.body || {}).filter(([k]) => /^(partner|sponsor)_/.test(k));
+    // So are the legal identity, tax numbers and policies.
+    const b = req.body || {};
+    const owned = Object.entries(b).filter(([k]) => /^(partner|sponsor|legal|invoice|terms|cancellation|grievance|support_email)/.test(k));
+    if (b.invoice_gstin) {
+      b.invoice_gstin = String(b.invoice_gstin).trim().toUpperCase();
+      if (!isValidGstin(b.invoice_gstin)) throw bad('That GST number is not valid. Check it against the GST certificate.');
+    }
+    if (b.invoice_gst_rate !== undefined && !(Number(b.invoice_gst_rate) >= 0 && Number(b.invoice_gst_rate) <= 40)) throw bad('GST rate must be between 0 and 40');
+    if (b.invoice_prefix !== undefined && !/^[A-Za-z0-9-]{1,4}$/.test(String(b.invoice_prefix))) throw bad('Invoice prefix must be 1 to 4 letters or numbers');
+    if (b.support_email && !/^\S+@\S+\.\S+$/.test(String(b.support_email))) throw bad('Enter a valid support email');
+    for (const k of ['terms_text', 'cancellation_text']) if (String(b[k] ?? '').length > 30_000) throw bad('That policy text is too long');
     if (owned.length) {
       const me = await one<any>(`SELECT admin_role FROM users WHERE id=$1`, [req.user!.id]);
       if (me?.admin_role !== 'superadmin') {
         for (const [k, v] of owned) {
-          if (json(await getSetting(k)) !== json(v)) throw new HttpError(403, 'Only the owner (superadmin) can change partner and promotion settings');
+          if (json(await getSetting(k)) !== json(v)) throw new HttpError(403, 'Only the owner (superadmin) can change business, invoice, policy, partner and promotion settings');
         }
       }
     }

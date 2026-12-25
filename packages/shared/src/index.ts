@@ -111,9 +111,18 @@ const REQUEST_TIMEOUT_MS = 75_000;
 const UPLOAD_TIMEOUT_MS = 180_000;
 
 /** Minimal fetch-based API client shared by all frontends. */
-export function createApi(getBase: () => string, getToken: () => string | null | undefined) {
-  async function request<T = any>(method: string, path: string, body?: any): Promise<T> {
+/** status 0 = no connection or no answer in time. `temporary` = worth trying again later without changing anything. */
+export class ApiError extends Error {
+  temporary: boolean;
+  constructor(message: string, public status: number) {
+    super(message);
+    this.temporary = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500;
+  }
+}
+export function createApi(getBase: () => string, getToken: () => string | null | undefined, onReachable?: (up: boolean) => void) {
+  async function request<T = any>(method: string, path: string, body?: any, key?: string): Promise<T> {
     const headers: Record<string, string> = {};
+    if (key) headers['Idempotency-Key'] = key;
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload: any = undefined;
@@ -130,12 +139,21 @@ export function createApi(getBase: () => string, getToken: () => string | null |
       res = await fetch(getBase() + path, { method, headers, body: payload, signal: ctl.signal });
       text = await res.text();
     } catch {
-      throw new Error(ctl.signal.aborted ? 'The server took too long to answer. Please try again.' : 'Could not reach Dr Solar. Check your internet and try again.');
+      onReachable?.(false);
+      throw new ApiError(ctl.signal.aborted ? 'The server took too long to answer. Please try again.' : 'Could not reach Dr Solar. Check your internet and try again.', 0);
     } finally {
       clearTimeout(timer);
     }
-    const data = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      // Not our server answering: the host's "starting up" page, or a Wi-Fi login page.
+      onReachable?.(false);
+      throw new ApiError('Dr Solar is starting up. Please try again in a minute.', 503);
+    }
+    onReachable?.(![502, 503, 504].includes(res.status));
+    if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`, res.status);
     return data as T;
   }
   return {
@@ -144,7 +162,9 @@ export function createApi(getBase: () => string, getToken: () => string | null |
     patch: <T = any>(p: string, b?: any) => request<T>('PATCH', p, b ?? {}),
     put: <T = any>(p: string, b?: any) => request<T>('PUT', p, b ?? {}),
     del: <T = any>(p: string) => request<T>('DELETE', p),
-    upload: <T = any>(p: string, form: FormData) => request<T>('POST', p, form),
+    upload: <T = any>(p: string, form: FormData, key?: string) => request<T>('POST', p, form, key),
+    /** Repeatable write: the server carries out each key only once. */
+    send: <T = any>(method: string, p: string, body: any, key: string) => request<T>(method, p, body ?? {}, key),
   };
 }
 export type Api = ReturnType<typeof createApi>;

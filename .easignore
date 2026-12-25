@@ -17,3 +17,4 @@ apps/dashboard/
 *.p12
 *.key
 *.mobileprovision
+*firebase-adminsdk*.json

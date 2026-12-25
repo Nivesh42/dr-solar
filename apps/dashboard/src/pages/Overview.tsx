@@ -1,6 +1,7 @@
 import { useNavigate, Link } from 'react-router-dom';
 import { formatINR, isMissed } from '@shared';
 import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon, SlotFlag } from '../ui';
+import { AlertsCard } from '../alerts';
 import { Bell, Calendar, Star, TriangleAlert } from 'lucide-react';
 
 export default function Overview() {
@@ -19,6 +20,7 @@ export default function Overview() {
         <h1>Good day</h1>
         <span className="muted small">Auto-refreshes every 10s</span>
       </div>
+      <AlertsCard prompt />
       <div className="grid g4">
         <Stat l="Jobs today" v={o.today_jobs} to="/schedule" />
         <Stat l="Need a technician" v={o.unassigned} warn={o.unassigned > 0} to="/bookings?status=unassigned" />

@@ -358,6 +358,49 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE bookings ADD COLUMN IF NOT EXISTS soon_alert_for TEXT;
     `,
   },
+  {
+    version: 11,
+    name: '011_invoices_webpush_idempotency',
+    up: /* sql */ `
+      -- One invoice per payment. The snapshot is fixed when issued, so later setting changes never alter old invoices.
+      CREATE TABLE IF NOT EXISTS invoices (
+        id SERIAL PRIMARY KEY,
+        number TEXT NOT NULL UNIQUE,
+        payment_id INT NOT NULL UNIQUE REFERENCES payments(id) ON DELETE CASCADE,
+        customer_id INT NOT NULL REFERENCES users(id),
+        booking_id INT REFERENCES bookings(id),
+        subscription_id INT REFERENCES subscriptions(id),
+        amount INT NOT NULL,
+        snapshot JSONB NOT NULL,
+        issued_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS invoices_customer_idx ON invoices(customer_id);
+      CREATE INDEX IF NOT EXISTS invoices_booking_idx ON invoices(booking_id);
+      CREATE TABLE IF NOT EXISTS invoice_counters (fy TEXT PRIMARY KEY, last INT NOT NULL);
+
+      -- Dashboard alerts in the browser (Web Push)
+      CREATE TABLE IF NOT EXISTS web_push_subscriptions (
+        id SERIAL PRIMARY KEY,
+        user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      -- Server-generated keys. Never returned by the settings API and not part of the data export.
+      CREATE TABLE IF NOT EXISTS app_secrets (key TEXT PRIMARY KEY, value JSONB NOT NULL);
+
+      -- Lets a phone safely resend a saved action: the same key is only ever carried out once.
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        user_id INT NOT NULL,
+        key TEXT NOT NULL,
+        status INT,
+        response JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, key)
+      );
+    `,
+  },
 ];
 
 export async function runMigrations(migrations: Migration[] = MIGRATIONS): Promise<{ applied: string[]; currentVersion: number }> {

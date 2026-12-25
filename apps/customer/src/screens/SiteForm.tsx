@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { api, useBusy, useLoad, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickAndUpload, C } from '../kit';
+import { api, useBusy, useLoad, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickPhotos, C } from '../kit';
+import { deleteFiles, isLocal, sendAction } from '../offline';
 import { BatteryCharging, Camera, CircleAlert, CircleCheck, Image as ImageIcon, MapPin, Sun } from 'lucide-react-native';
 import { ConsentTick, usePartnerConsent } from '../PartnerConsent';
 import MapPicker from '../MapPicker';
@@ -52,16 +53,26 @@ export default function SiteForm() {
   const save = () =>
     run(async () => {
       const body = { ...f, system_kw: Number(f.system_kw), panel_count: Number(f.panel_count), monthly_bill: Number(f.monthly_bill) || null };
-      if (existing) await api.patch(`/sites/${existing.id}`, body);
-      else await api.post('/sites', body);
-      if (share && !consent.sharing) await consent.save(true, 'site_form');
-      if (params?.thenBook) nav.replace('Book');
+      const files = (f.photos || []).filter(isLocal);
+      const sent = await sendAction({
+        method: existing ? 'PATCH' : 'POST',
+        path: existing ? `/sites/${existing.id}` : '/sites',
+        group: existing ? `site:${existing.id}` : `new-site:${Date.now()}`,
+        kind: 'site',
+        label: `${existing ? 'Changes to' : 'New solar system'}: ${f.label || 'Home'}`,
+        body: { ...body, photos: (f.photos || []).filter((u: string) => !isLocal(u)) },
+        files,
+        filesTo: 'photos',
+      });
+      if (share && !consent.sharing) await consent.save(true, 'site_form').catch((e: any) => Alert.alert('Sharing choice not saved', `${e.message} You can set it in Account.`));
+      if (!sent) Alert.alert('Saved on this phone', 'It will be sent as soon as we are connected.');
+      if (params?.thenBook && sent) nav.replace('Book');
       else nav.goBack();
     });
 
   const addPhotos = async (src: 'camera' | 'library') => {
     try {
-      const urls = await pickAndUpload(src);
+      const urls = await pickPhotos(src);
       set('photos')([...(f.photos || []), ...urls]);
     } catch (e: any) {
       Alert.alert('Upload failed', e.message);
@@ -149,7 +160,10 @@ export default function SiteForm() {
       </Card>
       <Card>
         <T.h2 icon={Camera}>Photos of your panels (optional)</T.h2>
-        <PhotoStrip urls={f.photos || []} onRemove={(u) => set('photos')(f.photos.filter((x: string) => x !== u))} />
+        <PhotoStrip urls={f.photos || []} onRemove={(u) => {
+            deleteFiles([u]);
+            set('photos')(f.photos.filter((x: string) => x !== u));
+          }} />
         <Row style={{ marginTop: 10 }}>
           <Btn small title="Camera" icon={Camera} kind="ghost" onPress={() => addPhotos('camera')} />
           <Btn small title="Gallery" icon={ImageIcon} kind="ghost" onPress={() => addPhotos('library')} />

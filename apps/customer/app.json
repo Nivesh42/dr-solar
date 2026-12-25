@@ -40,6 +40,15 @@
         {
           "locationWhenInUsePermission": "Dr Solar uses your location to place the map pin on your solar panels, so the technician comes to the right roof."
         }
+      ],
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0A0A0A",
+          "defaultChannel": "default"
+        }
       ]
     ],
     "owner": "drsolar",

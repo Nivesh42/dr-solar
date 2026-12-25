@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
-import { api, useAuth, useBusy, Btn, Input, T, C, SafeTop, Row } from '../kit';
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { api, apiHost, useAuth, useBusy, Btn, Input, T, C, SafeTop, Row } from '../kit';
 import { Sun } from 'lucide-react-native';
 import { googleIdToken, googleSignInAvailable } from '../googleSignIn';
 
@@ -93,6 +93,11 @@ export default function Login() {
                 ) : (
                   <T.muted>Google sign-in isn't available right now. Please update the app or call Dr Solar.</T.muted>
                 )}
+                <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12.5, marginTop: 14, lineHeight: 18 }}>
+                  By continuing you agree to our{' '}
+                  <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(`${apiHost()}/terms`)}>Terms</Text> and{' '}
+                  <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(`${apiHost()}/privacy`)}>Privacy policy</Text>.
+                </Text>
                 {(authCfg.demoMode || authCfg.reviewLogin) && (
                   <Pressable onPress={() => setUsePhone(true)} style={{ marginTop: 16 }} hitSlop={8}>
                     <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12.5 }}>{authCfg.demoMode ? 'Demo: use a mobile number' : 'App store reviewer sign-in'}</Text>

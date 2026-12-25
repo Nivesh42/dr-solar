@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatDate } from '@shared';
-import { api, useLoad, useBusy, Screen, Card, Btn, T, Loading, ServiceIcon, Row } from '../kit';
+import { SLOT_LABEL } from '@shared';
+import { useLoad, useBusy, Screen, Card, Btn, T, LoadState, ServiceIcon, Row } from '../kit';
+import { sendAction } from '../offline';
 import SlotGrid from '../SlotGrid';
 
 export default function ScheduleVisit() {
   const nav = useNavigation<any>();
   const { params } = useRoute<any>();
-  const { data: b } = useLoad<any>(`/bookings/${params.id}`);
+  const q = useLoad<any>(`/bookings/${params.id}`);
+  const b = q.data;
   const [when, setWhen] = useState<{ date?: string; slot?: string }>({});
   const { busy, run } = useBusy();
-  if (!b) return <Loading />;
+  if (!b) return <Screen><LoadState q={q} /></Screen>;
   return (
     <Screen>
       <Card>
@@ -34,7 +37,16 @@ export default function ScheduleVisit() {
         disabled={!when.slot}
         onPress={() =>
           run(async () => {
-            await api.post(`/bookings/${b.id}/schedule`, when);
+            await sendAction({
+              method: 'POST',
+              path: `/bookings/${b.id}/schedule`,
+              group: `booking:${b.id}`,
+              kind: 'schedule',
+              label: `New time ${formatDate(when.date)}, ${SLOT_LABEL(when.slot)} · ${b.code}`,
+              body: when,
+              returns: `/bookings/${b.id}`,
+              patch: { set: { ...when, status: 'booked', worker_id: null, worker_name: null } },
+            });
             nav.replace('BookingDetail', { id: b.id });
           })
         }

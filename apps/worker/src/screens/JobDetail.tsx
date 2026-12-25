@@ -3,14 +3,21 @@ import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import { formatDate, formatINR, isOverdue, SLOT_LABEL } from '@shared';
 import { currentPosition } from '../location';
-import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C, ServiceIcon, IconText, Notice, Stars, TickBox } from '../kit';
+import { isLocal, removeLocalPhoto, sendAction, useOffline, withPending, type Action } from '../offline';
+import { confirmAction, useAuth, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickPhotos, sampleUpload, LoadState, Divider, C, ServiceIcon, IconText, Notice, Stars, TickBox } from '../kit';
 import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, LocateFixed, MessageSquarePlus, Navigation, PartyPopper, Phone, Send, Smartphone, Sun, Truck, UserRound, Wallet } from 'lucide-react-native';
 
 const WORKING = ['started', 'in_progress', 'quote_pending'];
 
 export default function JobDetail() {
   const { params } = useRoute<any>();
-  const { data: j, reload, refresh, refreshing, setData } = useLoad<any>(`/worker/jobs/${params.id}`, 6000);
+  const path = `/worker/jobs/${params.id}`;
+  const group = `job:${params.id}`;
+  const { user } = useAuth();
+  const { data: saved, error, reload, refresh, refreshing } = useLoad<any>(path, 6000);
+  const { items } = useOffline();
+  const j = withPending(saved, group);
+  const refused = items.find((i) => i.group === group && i.state === 'refused');
   const demoMode = !!useLoad<any>('/catalog').data?.settings?.demo_mode;
   const { busy, run } = useBusy();
   const [otp, setOtp] = useState('');
@@ -23,7 +30,6 @@ export default function JobDetail() {
 
   const syncedJobId = useRef<number | null>(null);
   const notesDirty = useRef(false);
-  const savingCheck = useRef(false);
 
   useEffect(() => {
     if (!j) return;
@@ -39,7 +45,7 @@ export default function JobDetail() {
       return;
     }
 
-    if (!savingCheck.current && j.checklist_results) {
+    if (j.checklist_results) {
       setChecks(j.checklist_results);
     }
     if (!notesDirty.current && j.worker_notes !== undefined) {
@@ -47,13 +53,14 @@ export default function JobDetail() {
     }
   }, [j?.id, j?.checklist_results, j?.worker_notes]);
 
-  if (!j) return <Loading />;
+  if (!j) return <Screen><LoadState q={{ data: saved, error, reload }} /></Screen>;
 
-  const act = async (fn: () => Promise<any>) => {
-    const r = await run(fn);
-    if (r) setData(r);
-    else reload();
+  // Every step is saved on the phone first and sent when the server answers (see offline.ts).
+  const step = (a: Omit<Action, 'path' | 'group' | 'returns' | 'method'> & { to: string; method?: Action['method'] }) => {
+    const { to, ...rest } = a;
+    return sendAction({ method: 'POST', ...rest, label: `${a.label} · ${j.code}`, path: `${path}/${to}`, group, returns: path });
   };
+  const doStep = (a: Parameters<typeof step>[0]) => run(() => step(a));
   const working = WORKING.includes(j.status);
   const isAmc = j.payment_mode === 'amc' || j.is_redo;
   const priceApproved = isAmc || j.quote_status === 'approved';
@@ -70,10 +77,16 @@ export default function JobDetail() {
   const addPhotos = async (kind: 'before' | 'after', src: 'camera' | 'library' | 'sample') => {
     setUploading(kind);
     try {
-      const urls = src === 'sample' ? await sampleUpload(kind) : await pickAndUpload(src);
-      if (urls.length) {
-        const cur = kind === 'before' ? j.before_photos : j.after_photos;
-        setData(await api.post(`/worker/jobs/${j.id}/photos`, { kind, urls: [...cur, ...urls] }));
+      const field = `${kind}_photos`;
+      const add = { to: 'photos', label: `${kind === 'before' ? 'Before' : 'After'} photo` };
+      if (src === 'sample') {
+        const urls = await sampleUpload(kind);
+        await step({ ...add, kind: `photo:${Date.now()}`, body: { kind, add: urls }, patch: { append: { [field]: urls } } });
+      } else {
+        // One step per photo, so a weak connection never has to repeat the ones already sent.
+        const uris = await pickPhotos(src);
+        const sent = uris.map((uri) => step({ ...add, kind: `photo:${uri}`, body: { kind, add: [] }, files: [uri], filesTo: 'add', patch: { append: { [field]: [uri] } } }));
+        await Promise.all(sent);
       }
     } catch (e: any) {
       Alert.alert('Upload failed', e.message);
@@ -82,23 +95,21 @@ export default function JobDetail() {
     }
   };
   const removePhoto = (kind: 'before' | 'after', u: string) =>
-    confirmAction('Remove photo?', '', 'Remove', () =>
-      act(() => api.post(`/worker/jobs/${j.id}/photos`, { kind, urls: (kind === 'before' ? j.before_photos : j.after_photos).filter((x: string) => x !== u) })),
-      true,
-    );
+    confirmAction('Remove photo?', '', 'Remove', () => {
+      if (isLocal(u)) {
+        if (!removeLocalPhoto(u)) Alert.alert('Photo is being sent', 'Try again in a moment.');
+        return;
+      }
+      void doStep({ to: 'photos', label: 'Remove photo', kind: `photo-remove:${u}`, body: { kind, remove: [u] }, patch: { remove: { [`${kind}_photos`]: [u] } } });
+    }, true);
   const toggleCheck = async (c: string) => {
-    const prev = checks;
     const next = { ...checks, [c]: !checks[c] };
     setChecks(next);
-    savingCheck.current = true;
     try {
-      const updated = await api.patch(`/worker/jobs/${j.id}/checklist`, { results: next });
-      setData(updated);
+      await step({ to: 'checklist', method: 'PATCH', label: 'Checklist', kind: 'checklist', latestOnly: true, body: { results: next }, patch: { set: { checklist_results: next } } });
     } catch (e: any) {
-      setChecks(prev);
-      Alert.alert('Could not save checklist', e?.message || 'Check your connection and try again.');
-    } finally {
-      savingCheck.current = false;
+      setChecks(saved?.checklist_results || {});
+      Alert.alert('Could not save checklist', e?.message || 'Please try again.');
     }
   };
   const hasPin = j.lat != null && j.lng != null;
@@ -110,7 +121,7 @@ export default function JobDetail() {
       setLocating(true);
       try {
         const p = await currentPosition();
-        await act(() => api.post(`/worker/jobs/${j.id}/location`, p));
+        await step({ to: 'location', label: 'Exact location', kind: 'location', latestOnly: true, body: p, patch: { set: { lat: p.lat, lng: p.lng, location_source: 'technician' } } });
       } catch (e: any) {
         Alert.alert('Location not saved', e.message);
       } finally {
@@ -118,13 +129,25 @@ export default function JobDetail() {
       }
     });
   const sendExtra = () =>
-    act(async () => {
-      await api.post(`/worker/jobs/${j.id}/request-extra`, { note: extraNote.trim() });
+    run(async () => {
+      const r = await sendAction({ method: 'POST', path: `${path}/request-extra`, group, kind: `extra:${Date.now()}`, label: `Extra work request · ${j.code}`, body: { note: extraNote.trim() } });
       setExtraNote('');
       setExtraOpen(false);
-      Alert.alert('Sent to office', 'The office will add it to the booking and ask the customer to approve.');
-      return null;
+      Alert.alert(r ? 'Sent to office' : 'Saved on this phone', r ? 'The office will add it to the booking and ask the customer to approve.' : 'It will be sent to the office when connected.');
     });
+  const collect = (method: 'cash' | 'upi') =>
+    confirmAction('Confirm', `Received ${formatINR(due)} ${method === 'cash' ? 'in cash' : 'by UPI'}?`, 'Yes', () =>
+      void doStep({
+        to: 'collect',
+        label: `${formatINR(due)} received (${method})`,
+        kind: 'collect',
+        body: { method, amount: due },
+        patch: {
+          set: { amount_due: { booking: 0, subscription: 0, total: 0 }, paid_amount: (j.paid_amount || 0) + due },
+          append: { payments: [{ status: 'success', method, amount: due, collected_by: user?.id || -1 }] },
+        },
+      }),
+    );
 
 
   // plain function (not a component) so the 6-second refresh updates it in place instead of remounting it mid-tap
@@ -148,6 +171,11 @@ export default function JobDetail() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
+      {refused && (
+        <Notice icon={CircleAlert} tone="bad" title={`Not accepted: ${refused.label.split(' · ')[0]}`}>
+          {`${refused.error} Do this step again; anything you saved after it stays on this phone and is sent next.`}
+        </Notice>
+      )}
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <Row style={{ flex: 1 }}>
@@ -199,7 +227,7 @@ export default function JobDetail() {
         <Notice icon={CircleAlert} tone="bad" title="This slot is over">Call the customer and the office before you go. The office may need to reschedule.</Notice>
       )}
       {/* ---------- before arrival ---------- */}
-      {j.status === 'assigned' && <Btn title="I'm on my way" icon={Truck} kind="brand" busy={busy} style={{ marginBottom: 12 }} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/on-the-way`))} />}
+      {j.status === 'assigned' && <Btn title="I'm on my way" icon={Truck} kind="brand" busy={busy} style={{ marginBottom: 12 }} onPress={() => doStep({ to: 'on-the-way', label: 'On my way', kind: 'on-the-way', patch: { set: { status: 'on_the_way' } } })} />}
       {['assigned', 'on_the_way'].includes(j.status) && (
         <Card style={{ borderColor: C.ink, borderWidth: 1.5 }}>
           <T.h2 icon={KeyRound}>Start job</T.h2>
@@ -213,7 +241,7 @@ export default function JobDetail() {
             placeholderTextColor={C.faint}
             style={{ fontSize: 32, letterSpacing: 18, textAlign: 'center', borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingVertical: 10, marginBottom: 12, color: C.ink, fontWeight: '600' }}
           />
-          <Btn title="Verify code & start" busy={busy} disabled={otp.length !== 4} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/start`, { otp }))} />
+          <Btn title="Verify code & start" busy={busy} disabled={otp.length !== 4} onPress={() => doStep({ to: 'start', label: 'Start job', kind: 'start', body: { otp }, patch: { set: { status: isAmc ? 'in_progress' : 'started' } } })} />
         </Card>
       )}
 
@@ -295,10 +323,9 @@ export default function JobDetail() {
             disabled={missing.length > 0}
             style={{ marginTop: 8 }}
             onPress={() =>
-              act(async () => {
-                const r = await api.post(`/worker/jobs/${j.id}/submit`, { notes });
+              run(async () => {
+                await step({ to: 'submit', label: 'Submit work', kind: 'submit', body: { notes }, patch: { set: { status: 'work_submitted', worker_notes: notes } } });
                 notesDirty.current = false;
-                return r;
               })
             }
           />
@@ -338,8 +365,8 @@ export default function JobDetail() {
                 to collect{j.amount_due.subscription ? ` (incl. AMC fee ${formatINR(j.amount_due.subscription)})` : ''} · or the customer can pay in their app
               </T.muted>
               <Row>
-                <Btn title="Cash received" icon={Banknote} kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} in cash?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'cash' })))} />
-                <Btn title="UPI received" icon={Smartphone} kind="ghost" style={{ flex: 1 }} busy={busy} onPress={() => confirmAction('Confirm', `Received ${formatINR(due)} by UPI?`, 'Yes', () => act(() => api.post(`/worker/jobs/${j.id}/collect`, { method: 'upi' })))} />
+                <Btn title="Cash received" icon={Banknote} kind="ok" style={{ flex: 1 }} busy={busy} onPress={() => collect('cash')} />
+                <Btn title="UPI received" icon={Smartphone} kind="ghost" style={{ flex: 1 }} busy={busy} onPress={() => collect('upi')} />
               </Row>
             </>
           ) : (

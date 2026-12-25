@@ -1,5 +1,5 @@
 // Small UI kit + API/auth plumbing shared (by copy) between the customer and worker apps.
-import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator, Alert, Animated, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle,
@@ -9,9 +9,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { File as ExpoFile } from 'expo-file-system';
+
 import { useFocusEffect } from '@react-navigation/native';
 import { Check, ChevronRight, Droplets, Info, Moon, Search, ShieldCheck, Smartphone, Star, Sun, Sun as SunIcon, Wrench, type LucideIcon } from 'lucide-react-native';
+import { clearOffline, initOffline, isLocal, keepPhoto, onResult, onSent, openOffline, readCache, setReachable, unsentCount, writeCache } from './offline';
+import { forgetPush } from './push';
 import { createApi, STATUS_COLORS, STATUS_LABELS, currentStageIndex, type BookingStatus, type Stage } from '@shared';
 
 // ---------------------------------------------------------------- API
@@ -35,11 +37,12 @@ export function confirmAction(title: string, message: string, yesText: string, o
   Alert.alert(title, message, [{ text: 'No', style: 'cancel' }, { text: yesText, style: destructive ? 'destructive' : 'default', onPress: onYes }]);
 }
 
-export const api = createApi(() => apiHost() + '/api', () => TOKEN);
-export const fileUrl = (u?: string | null) => (u ? (u.startsWith('http') ? u : apiHost() + u) : undefined);
+export const api = createApi(() => apiHost() + '/api', () => TOKEN, setReachable);
+initOffline(api);
+export const fileUrl = (u?: string | null) => (u ? (u.startsWith('http') || isLocal(u) ? u : apiHost() + u) : undefined);
 
 // ---------------------------------------------------------------- auth context
-type AuthState = { token: string | null; user: any; ready: boolean; signIn: (t: string, u: any) => Promise<void>; signOut: () => Promise<void>; setUser: (u: any) => void };
+type AuthState = { token: string | null; user: any; ready: boolean; signIn: (t: string, u: any) => Promise<void>; signOut: () => Promise<void>; askSignOut: () => void; setUser: (u: any) => void };
 const AuthCtx = createContext<AuthState>(null as any);
 export const useAuth = () => useContext(AuthCtx);
 
@@ -65,6 +68,13 @@ export function AuthProvider({ storageKey, children }: { storageKey: string; chi
         if (!t) return;
         TOKEN = t;
         const cachedUser = cachedRaw ? JSON.parse(cachedRaw) : null;
+        if (cachedUser) {
+          // Open with the saved profile at once; the server may need a minute to wake up.
+          await openOffline(cachedUser.id);
+          setTok(t);
+          setUserState(cachedUser);
+          setReady(true);
+        }
 
         try {
           const res = await fetch(`${apiHost()}/api/auth/me`, {
@@ -78,20 +88,14 @@ export function AuthProvider({ storageKey, children }: { storageKey: string; chi
             setUserState(null);
           } else if (res.ok) {
             const me = await res.json();
+            if (TOKEN !== t) return; // signed out meanwhile
+            await openOffline(me.id);
             setTok(t);
             setUserState(me);
             await AsyncStorage.setItem(userCacheKey, JSON.stringify(me));
-          } else if (cachedUser) {
-            // Transient 5xx: preserve offline session using cached user
-            setTok(t);
-            setUserState(cachedUser);
           }
         } catch {
-          // Network offline / server unreachable: do NOT silently log the user out
-          if (cachedUser) {
-            setTok(t);
-            setUserState(cachedUser);
-          }
+          // Server unreachable: stay signed in with the saved profile
         }
       } finally {
         setReady(true);
@@ -103,47 +107,77 @@ export function AuthProvider({ storageKey, children }: { storageKey: string; chi
     TOKEN = t;
     await AsyncStorage.setItem(storageKey, t);
     await AsyncStorage.setItem(userCacheKey, JSON.stringify(u));
+    await openOffline(u.id);
     setTok(t);
     setUserState(u);
   };
 
   const signOut = async () => {
-    const prevToken = TOKEN;
-    if (prevToken) {
-      fetch(`${apiHost()}/api/auth/push-token`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${prevToken}` },
-      }).catch(() => {});
-    }
+    void forgetPush(); // starts with the current login, does not hold up signing out
     TOKEN = null;
+    await clearOffline();
     await AsyncStorage.multiRemove([storageKey, userCacheKey]);
     setTok(null);
     setUserState(null);
   };
+  const askSignOut = () => {
+    const n = unsentCount();
+    if (!n) return void signOut();
+    confirmAction('Log out and lose unsent changes?', `${n} ${n === 1 ? 'change is' : 'changes are'} still only on this phone and will be lost.`, 'Log out', () => void signOut(), true);
+  };
 
-  return <AuthCtx.Provider value={{ token, user, ready, signIn, signOut, setUser }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ token, user, ready, signIn, signOut, askSignOut, setUser }}>{children}</AuthCtx.Provider>;
 }
 
-/** Load data on screen focus (+ optional polling) with pull-to-refresh support. */
+/** Load data on screen focus (+ optional polling) with pull-to-refresh support. Shows the copy saved on the phone first. */
 export function useLoad<T = any>(path: string | null, pollMs = 0) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const fresh = useRef<string | null>(null); // path whose server data is on screen
+  const current = useRef(path);
+  current.current = path;
+  const running = useRef<{ path: string; job: Promise<void> } | null>(null);
   const reload = useCallback(async () => {
     if (!path) return;
-    try {
-      setData(await api.get<T>(path));
-      setError(null);
-    } catch (e: any) {
-      setError(e.message);
-    }
+    if (running.current?.path === path) return running.current.job; // don't pile up requests while the server is slow
+    const job = (async () => {
+      try {
+        const d = await api.get<T>(path);
+        writeCache(path, d);
+        if (current.current !== path) return;
+        fresh.current = path;
+        setData(d);
+        setError(null);
+      } catch (e: any) {
+        if (current.current === path) setError(e.message);
+      }
+    })();
+    running.current = { path, job };
+    await job;
+    if (running.current?.job === job) running.current = null;
+  }, [path]);
+  useEffect(() => {
+    if (!path) return;
+    readCache<T>(path).then((saved) => {
+      if (saved != null && current.current === path && fresh.current !== path) setData(saved);
+    });
+    const offResult = onResult((p, d) => {
+      if (p !== path) return;
+      fresh.current = path;
+      setData(d);
+    });
+    return offResult;
   }, [path]);
   useFocusEffect(
     useCallback(() => {
       reload();
-      if (!pollMs) return;
-      const t = setInterval(reload, pollMs);
-      return () => clearInterval(t);
+      const offSent = onSent(() => void reload());
+      const t = pollMs ? setInterval(reload, pollMs) : undefined;
+      return () => {
+        offSent();
+        clearInterval(t);
+      };
     }, [reload, pollMs]),
   );
   const refresh = async () => {
@@ -170,7 +204,7 @@ export function useBusy() {
   return { busy, run };
 }
 
-/** Pick or capture photos and upload them; resolves to server URLs. */
+
 /**
  * Shrinks a photo before upload: longest side at most 1600 px, JPEG at 70% quality.
  * A 3–6 MB phone photo becomes roughly 200–400 KB, so the storage bucket lasts far longer.
@@ -190,7 +224,8 @@ async function compressPhoto(a: ImagePicker.ImagePickerAsset): Promise<string> {
   }
 }
 
-export async function pickAndUpload(source: 'camera' | 'library'): Promise<string[]> {
+/** Pick or take photos and keep them on the phone. The offline queue uploads them (see offline.ts). */
+export async function pickPhotos(source: 'camera' | 'library'): Promise<string[]> {
   let res: ImagePicker.ImagePickerResult;
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -203,28 +238,9 @@ export async function pickAndUpload(source: 'camera' | 'library'): Promise<strin
     res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: 6 });
   }
   if (res.canceled || !res.assets?.length) return [];
-  const form = new FormData();
-  for (let i = 0; i < res.assets.length; i++) {
-    const a = res.assets[i];
-    const uri = await compressPhoto(a);
-    const name = `photo-${Date.now()}-${i}.jpg`;
-    if (Platform.OS === 'web') {
-      // In a browser FormData needs a real Blob/File – the {uri,name,type} form only works on iOS/Android.
-      const blob: Blob = uri === a.uri && (a as any).file ? (a as any).file : await (await fetch(uri)).blob();
-      form.append('files', blob, name);
-    } else {
-      // SDK 58: the global fetch is expo/fetch, which rejects RN's {uri,name,type} parts
-      // ("Unsupported FormDataPart implementation"). expo-file-system's File implements Blob and is supported.
-      // (2-argument form exactly as documented; the file's own name already includes its extension)
-      form.append('files', new ExpoFile(uri) as unknown as Blob);
-    }
-  }
-  try {
-    const out = await api.upload<{ urls: string[] }>('/uploads', form);
-    return out.urls;
-  } catch (e: any) {
-    throw new Error(`Photo upload failed: ${e.message}. Check the phone is on the same Wi-Fi as the server (${apiHost()}).`);
-  }
+  const out: string[] = [];
+  for (const a of res.assets) out.push(await keepPhoto(await compressPhoto(a)));
+  return out;
 }
 
 /** Demo mode only: server generates a sample panel photo (for devices without a camera). */

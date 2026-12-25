@@ -4,13 +4,21 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { formatINR, formatDate, SLOT_LABEL, STATUS_LABELS, isMissed, type BookingStatus } from '@shared';
 import { AfterServiceOffer } from '../PartnerConsent';
 import SponsorCard from '../SponsorCard';
-import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickAndUpload, Loading, Divider, C, Notice, ServiceIcon, IconText, Stars, TickBox } from '../kit';
+import { sendAction, useOffline, withPending, type Action } from '../offline';
+import PushNotice from '../PushNotice';
+import InvoiceButton from '../InvoiceButton';
+import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickPhotos, LoadState, Divider, C, Notice, ServiceIcon, IconText, Stars, TickBox } from '../kit';
 import { Calendar, CalendarClock, Camera, Check, Circle, CircleCheck, CircleDot, CreditCard, FileText, Flag, HardHat, History, House, ImagePlus, KeyRound, Landmark, ListChecks, Phone, Receipt, Smartphone, Star, Wallet } from 'lucide-react-native';
 
 export default function BookingDetail() {
   const nav = useNavigation<any>();
   const { params } = useRoute<any>();
-  const { data: b, reload, refresh, refreshing } = useLoad<any>(`/bookings/${params.id}`, 5000);
+  const path = `/bookings/${params.id}`;
+  const group = `booking:${params.id}`;
+  const { data: saved, error, reload, refresh, refreshing } = useLoad<any>(path, 5000);
+  const { items } = useOffline();
+  const b = withPending(saved, group);
+  const refused = items.find((i) => i.group === group && i.state === 'refused');
   const cat = useLoad<any>('/catalog');
   const onlinePay = !!cat.data?.settings?.online_payments;
   const autoCompleteHours = cat.data?.settings?.auto_complete_hours ?? 48;
@@ -26,14 +34,15 @@ export default function BookingDetail() {
       setPayOpen(true);
     }
   }, [params.autoPay, onlinePay, autoPayHandled, b]);
-  if (!b) return <Loading />;
+  if (!b) return <Screen><LoadState q={{ data: saved, error, reload }} /></Screen>;
 
-  const act = async (fn: () => Promise<any>) => {
-    await run(fn);
-    reload();
-  };
+  // Saved on the phone first, then sent when the server answers (see offline.ts).
+  const send = (to: string, label: string, set: Record<string, any>, body?: any, more?: Partial<Action>) =>
+    run(() => sendAction({ method: 'POST', path: `${path}/${to}`, group, kind: to, label: `${label} · ${b.code}`, body, returns: path, patch: { set }, ...more }));
+  const complete = () => send('complete', 'Rating', { status: 'completed', rating, review }, { rating, review });
   const due = b.amount_due?.total || 0;
-  const canReschedule = ['booked', 'assigned', 'unscheduled'].includes(b.status);
+  const canCancel = ['booked', 'assigned', 'unscheduled'].includes(b.status);
+  const canReschedule = ['booked', 'unscheduled'].includes(b.status); // once assigned, the office moves it
   const showOtp = ['booked', 'assigned', 'on_the_way'].includes(b.status);
 
   return (
@@ -41,6 +50,8 @@ export default function BookingDetail() {
       {params.justBooked && b.status === 'booked' && (
         <Notice icon={CircleCheck} tone="ok" title="Booking confirmed">We'll assign a technician and notify you.</Notice>
       )}
+      {!['completed', 'cancelled'].includes(b.status) && <PushNotice ask text="Turn them on to hear when a technician is assigned, on the way, or when a price needs your approval." />}
+      {refused && <Notice icon={Flag} tone="bad" title={`Not accepted: ${refused.label.split(' · ')[0]}`}>{`${refused.error || ''} Please check and try again.`}</Notice>}
 
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -56,11 +67,11 @@ export default function BookingDetail() {
         <Divider />
         <IconText icon={Calendar}>{b.date ? `${formatDate(b.date)} · ${SLOT_LABEL(b.slot)}` : `Due around ${formatDate(b.due_date)} – pick a date`}</IconText>
         <IconText icon={House} muted>{b.site_label} · {b.address}</IconText>
-        {canReschedule && (
+        {canCancel && (
           <Row style={{ marginTop: 12 }}>
-            <Btn small kind={b.status === 'unscheduled' ? 'brand' : 'ghost'} title={b.status === 'unscheduled' ? 'Pick date & time' : 'Reschedule'} onPress={() => nav.navigate('ScheduleVisit', { id: b.id })} />
+            {canReschedule && <Btn small kind={b.status === 'unscheduled' ? 'brand' : 'ghost'} title={b.status === 'unscheduled' ? 'Pick date & time' : 'Reschedule'} onPress={() => nav.navigate('ScheduleVisit', { id: b.id })} />}
             {b.status !== 'unscheduled' && (
-              <Btn small kind="danger" title="Cancel" onPress={() => confirmAction('Cancel booking?', 'Are you sure?', 'Yes, cancel', () => act(() => api.post(`/bookings/${b.id}/cancel`)), true)} />
+              <Btn small kind="danger" title="Cancel" onPress={() => confirmAction('Cancel booking?', 'Are you sure?', 'Yes, cancel', () => send('cancel', 'Cancel booking', { status: 'cancelled' }), true)} />
             )}
           </Row>
         )}
@@ -117,8 +128,8 @@ export default function BookingDetail() {
           </Row>
           {b.payment_mode !== 'amc' && <T.muted style={{ marginTop: 4 }}>Estimate was {formatINR(b.estimate_min)}–{formatINR(b.estimate_max)}</T.muted>}
           <Row style={{ marginTop: 12 }}>
-            <Btn title="Reject" kind="danger" style={{ flex: 1 }} busy={busy} onPress={() => act(() => api.post(`/bookings/${b.id}/quote/reject`))} />
-            <Btn title="Approve" kind="ok" style={{ flex: 2 }} busy={busy} onPress={() => act(() => api.post(`/bookings/${b.id}/quote/approve`))} />
+            <Btn title="Reject" kind="danger" style={{ flex: 1 }} busy={busy} onPress={() => send('quote/reject', 'Price rejected', { quote_status: 'rejected' }, { amount: b.final_amount }, { kind: 'quote' })} />
+            <Btn title="Approve" kind="ok" style={{ flex: 2 }} busy={busy} onPress={() => send('quote/approve', `Price ${formatINR(b.final_amount)} approved`, { quote_status: 'approved' }, { amount: b.final_amount }, { kind: 'quote' })} />
           </Row>
         </Card>
       )}
@@ -160,7 +171,7 @@ export default function BookingDetail() {
         ) : b.quote_status === 'approved' ? (
           <T.p>Final price: <Text style={{ fontWeight: '700' }}>{formatINR(b.final_amount)}</Text></T.p>
         ) : (
-          <T.p>Estimate: {formatINR(b.estimate_min)} – {formatINR(b.estimate_max)} (final price confirmed on site)</T.p>
+          <T.p>Estimate: {formatINR(b.estimate_min)} – {formatINR(b.estimate_max)} (we confirm the final price after the visit)</T.p>
         )}
         {b.paid_amount > 0 && (
           <Row style={{ marginTop: 6 }}>
@@ -168,6 +179,7 @@ export default function BookingDetail() {
             <T.p style={{ color: C.ok, fontWeight: '600' }}>Paid {formatINR(b.paid_amount)}</T.p>
           </Row>
         )}
+        {(b.invoices || []).map((i: any) => <InvoiceButton key={i.id} invoice={i} />)}
         {due > 0 && (
           <>
             <T.muted style={{ marginTop: 6 }}>
@@ -193,7 +205,7 @@ export default function BookingDetail() {
           <T.muted>Check the before/after photos above, rate the job and mark it complete. It will auto-complete in {autoCompleteHours} hours if there's no response.</T.muted>
           <Stars value={rating} onChange={setRating} size={34} />
           <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
-          <Btn title="Mark as complete" icon={Check} kind="ok" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
+          <Btn title="Mark as complete" icon={Check} kind="ok" busy={busy} disabled={!rating} onPress={complete} />
           <Btn title="Something's not right" icon={Flag} kind="danger" style={{ marginTop: 8 }} onPress={() => setIssueOpen(true)} />
         </Card>
       )}
@@ -202,7 +214,7 @@ export default function BookingDetail() {
           <T.h2 icon={Star}>Rate this service</T.h2>
           <Stars value={rating} onChange={setRating} size={34} />
           <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
-          <Btn title="Submit rating" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
+          <Btn title="Submit rating" busy={busy} disabled={!rating} onPress={complete} />
         </Card>
       )}
       {b.rating && (
@@ -236,7 +248,7 @@ export default function BookingDetail() {
           reload();
         }}
       />
-      <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} onSubmit={async (body) => { await act(() => api.post(`/bookings/${b.id}/issue`, body)); setIssueOpen(false); }} busy={busy} />
+      <IssueSheet open={issueOpen} onClose={() => setIssueOpen(false)} onSubmit={async ({ photos, ...body }) => { await send('issue', 'Problem report', { status: 'issue_raised' }, { ...body, photos: [] }, { files: photos, filesTo: 'photos' }); setIssueOpen(false); }} busy={busy} />
     </Screen>
   );
 }
@@ -356,7 +368,7 @@ function IssueSheet({ open, onClose, onSubmit, busy }: { open: boolean; onClose:
             style={{ alignSelf: 'flex-start', marginTop: 8 }}
             onPress={async () => {
               try {
-                setPhotos([...photos, ...(await pickAndUpload('library'))]);
+                setPhotos([...photos, ...(await pickPhotos('library'))]);
               } catch (e: any) {
                 Alert.alert('Upload failed', e.message);
               }

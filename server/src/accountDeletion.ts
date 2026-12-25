@@ -65,6 +65,11 @@ export async function deleteCustomerAccount(userId: number, actor: 'customer' | 
     await q(`UPDATE issues SET description='Deleted', photos='[]' WHERE customer_id=$1`, [userId]);
     await q(`DELETE FROM messages WHERE user_id=$1`, [userId]);
     await q(`DELETE FROM device_tokens WHERE user_id=$1`, [userId]);
+    await q(`DELETE FROM idempotency_keys WHERE user_id=$1`, [userId]);
+    await q(
+      `UPDATE invoices SET snapshot = jsonb_set(snapshot, '{buyer}', '{"name":"Customer (details removed)","phone":"","address":"","gstin":""}'::jsonb) WHERE customer_id=$1`,
+      [userId],
+    );
     if (u.phone) await q(`DELETE FROM otp_codes WHERE phone=$1 AND role IN ('customer','phone_verify','account_delete')`, [u.phone]);
     // If they shared with the partner, this puts them on the partner's removal list.
     await setPartnerConsent(userId, false, 'account_deleted');

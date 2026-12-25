@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { formatINR, formatDate, SLOT_LABEL } from '@shared';
-import { api, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Chip, C, Loading, ServiceIcon, IconText } from '../kit';
+import { useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Chip, C, LoadState, ServiceIcon, IconText } from '../kit';
+import { sendAction } from '../offline';
 import { Banknote, Calendar, CreditCard, House, Info, Repeat } from 'lucide-react-native';
 import SlotGrid from '../SlotGrid';
 
@@ -18,17 +19,14 @@ export default function Book() {
   const [when, setWhen] = useState<{ date?: string; slot?: string }>({});
   const [pay, setPay] = useState<'online' | 'later'>('later');
   const [notes, setNotes] = useState('');
-  const [est, setEst] = useState<any>(null);
+  const est = useLoad<any>(siteId ? `/estimate?siteId=${siteId}` : null).data;
   const { busy, run } = useBusy();
 
   useEffect(() => {
     if (sites.data?.length && !siteId) setSiteId(sites.data[0].id);
   }, [sites.data]);
-  useEffect(() => {
-    if (siteId) api.get(`/estimate?siteId=${siteId}`).then(setEst).catch(() => {});
-  }, [siteId]);
 
-  if (!sites.data || !cat.data) return <Loading />;
+  if (!sites.data || !cat.data) return <Screen><LoadState q={sites.data ? cat : sites} /></Screen>;
   const site = sites.data.find((s) => s.id === siteId);
   const services: any[] = cat.data.serviceTypes;
   const plans: any[] = cat.data.plans;
@@ -40,13 +38,16 @@ export default function Book() {
 
   const confirm = () =>
     run(async () => {
-      if (mode === 'once') {
-        const b = await api.post('/bookings', { siteId, serviceTypeId: serviceId, date: when.date, slot: when.slot, paymentMode: pay, notes });
-        nav.replace('BookingDetail', { id: b.id, justBooked: true });
-      } else {
-        const r = await api.post('/subscriptions', { siteId, planId, date: when.date, slot: when.slot });
-        nav.replace('BookingDetail', { id: r.firstBookingId, justBooked: true, autoPay: pay === 'online' });
-      }
+      const at = `${formatDate(when.date)}, ${SLOT_LABEL(when.slot)}`;
+      const common = { method: 'POST' as const, group: `new-booking:${Date.now()}`, kind: 'book' };
+      const r =
+        mode === 'once'
+          ? await sendAction({ ...common, path: '/bookings', label: `Booking: ${svc?.name}, ${at}`, body: { siteId, serviceTypeId: serviceId, date: when.date, slot: when.slot, paymentMode: pay, notes } })
+          : await sendAction({ ...common, path: '/subscriptions', label: `AMC: ${plan?.name}, first visit ${at}`, body: { siteId, planId, date: when.date, slot: when.slot } });
+      // No answer yet: the booking is saved on the phone; "My services" shows it until it has been sent.
+      if (!r) nav.replace('Main', { screen: 'Bookings' });
+      else if (mode === 'once') nav.replace('BookingDetail', { id: r.id, justBooked: true });
+      else nav.replace('BookingDetail', { id: r.firstBookingId, justBooked: true, autoPay: pay === 'online' });
     });
 
   const Step = ({ n, title }: { n: number; title: string }) => (
@@ -113,7 +114,7 @@ export default function Book() {
               );
             })}
         {mode === 'once' ? (
-          <IconText icon={Info} muted style={{ marginTop: 6 }}>Rough estimate for {site?.panel_count} panels. Final price is confirmed by the technician on site — you approve it in the app before work starts.</IconText>
+          <IconText icon={Info} muted style={{ marginTop: 6 }}>Rough estimate for {site?.panel_count} panels. We confirm the final price after the visit and you approve it in the app. You pay nothing before that.</IconText>
         ) : (
           <IconText icon={Info} muted style={{ marginTop: 6 }}>All visits are pre-scheduled through the year. You pick the date for each visit. Parts (if needed) are charged separately with your approval.</IconText>
         )}

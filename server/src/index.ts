@@ -3,6 +3,7 @@ import http from 'node:http';
 import { initDb, backupDb, closeDb } from './db.js';
 import { runAutoComplete, runSlotWatch, validateProductionConfig, ensureDefaultAdmin } from './lib.js';
 import { createApp } from './app.js';
+import { cleanIdempotencyKeys } from './idempotency.js';
 
 // 0) Fail fast if running in production mode with weak/missing secrets or CORS origins.
 try {
@@ -43,6 +44,7 @@ setInterval(() => runAutoComplete().catch(console.error), 60_000);
 runAutoComplete().catch(console.error);
 setInterval(() => runSlotWatch().catch(console.error), 60_000);
 runSlotWatch().catch(console.error);
+setInterval(() => cleanIdempotencyKeys().catch(console.error), 6 * 3600_000);
 
 // 3) Snapshot every 10 minutes when something changed, plus one right after startup.
 setInterval(() => backupDb().then((n) => n && console.log(`[backup] saved ${n}`)).catch(console.error), 10 * 60_000);

@@ -8,3 +8,6 @@ storage/uploads/
 storage-test/
 *.log
 .env
+# Firebase files: the public repo does not need them; EAS builds pick google-services.json up from this PC
+google-services.json
+*firebase-adminsdk*.json
