@@ -1,6 +1,6 @@
 import { useNavigate, Link } from 'react-router-dom';
-import { formatINR } from '@shared';
-import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon } from '../ui';
+import { formatINR, isMissed } from '@shared';
+import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon, SlotFlag } from '../ui';
 import { Bell, Calendar, Star, TriangleAlert } from 'lucide-react';
 
 export default function Overview() {
@@ -41,8 +41,8 @@ export default function Overview() {
                 {o.unassigned_list.map((b: any) => (
                   <tr key={b.id} className="click" onClick={() => nav('/bookings/' + b.id)}>
                     <td><b>{b.code}</b><div className="muted small h-icon" style={{ gap: 5 }}><ServiceIcon code={b.service_code} /> {b.service_name}</div></td>
-                    <td><When date={b.date} slot={b.slot} /><div className="muted small">{b.zone_name}</div></td>
-                    <td><button className="brand">Assign →</button></td>
+                    <td><When date={b.date} slot={b.slot} /><SlotFlag b={b} /><div className="muted small">{b.zone_name}</div></td>
+                    <td><button className={isMissed(b) ? '' : 'brand'}>{isMissed(b) ? 'Reschedule' : 'Assign →'}</button></td>
                   </tr>
                 ))}
               </tbody>

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { formatDate, SLOT_LABEL, formatINR } from '@shared';
-import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Chip, Btn, ServiceIcon, Stars, C } from '../kit';
+import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Chip, Btn, ServiceIcon, Stars, LoadState, C } from '../kit';
 
 export default function Bookings() {
   const nav = useNavigation<any>();
-  const { data, refresh, refreshing } = useLoad<any[]>('/bookings', 15000);
+  const { data, error, reload, refresh, refreshing } = useLoad<any[]>('/bookings', 15000);
   const sites = useLoad<any[]>('/sites');
   const [tab, setTab] = useState<'active' | 'past'>('active');
   const list = (data || []).filter((b) =>
@@ -24,6 +24,7 @@ export default function Bookings() {
           <Chip label="Upcoming & ongoing" on={tab === 'active'} onPress={() => setTab('active')} />
           <Chip label="Past" on={tab === 'past'} onPress={() => setTab('past')} />
         </View>
+        <LoadState q={{ data, error, reload }} />
         {data && !list.length && (
           <Card>
             <T.p>{tab === 'active' ? 'No upcoming services.' : 'No past services yet.'}</T.p>

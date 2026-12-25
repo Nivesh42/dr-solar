@@ -54,7 +54,7 @@ export async function deleteCustomerAccount(userId: number, actor: 'customer' | 
     const photos = photoRows.flatMap((r) => asList(r.p));
 
     await q(
-      `UPDATE sites SET label='Deleted', address='Deleted', panel_brand=NULL, inverter_brand=NULL, photos='[]', notes=NULL, monthly_bill=NULL
+      `UPDATE sites SET label='Deleted', address='Deleted', panel_brand=NULL, inverter_brand=NULL, photos='[]', notes=NULL, monthly_bill=NULL, lat=NULL, lng=NULL, location_source=NULL
        WHERE customer_id=$1`,
       [userId],
     );

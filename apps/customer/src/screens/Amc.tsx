@@ -2,19 +2,20 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { formatDate, formatINR, SLOT_LABEL } from '@shared';
-import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Btn, Divider, C, ServiceIcon } from '../kit';
+import { useLoad, Screen, SafeTop, Card, T, Row, Pill, Btn, Divider, C, ServiceIcon, LoadState } from '../kit';
 import { CircleCheck, Repeat } from 'lucide-react-native';
 import { PaySheet } from './BookingDetail';
 
 export default function Amc() {
   const nav = useNavigation<any>();
-  const { data, refresh, refreshing, reload } = useLoad<any[]>('/subscriptions');
+  const { data, error, refresh, refreshing, reload } = useLoad<any[]>('/subscriptions');
   const onlinePay = !!useLoad<any>('/catalog').data?.settings?.online_payments;
   const [paying, setPaying] = useState<any>(null);
   return (
     <SafeTop>
       <Screen refreshing={refreshing} onRefresh={refresh}>
         <T.h1>My AMC</T.h1>
+        <LoadState q={{ data, error, reload }} rows={2} />
         {data && !data.length && (
           <Card>
             <T.h2 icon={Repeat}>Never worry about dusty panels</T.h2>

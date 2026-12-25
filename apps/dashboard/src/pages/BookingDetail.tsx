@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { formatINR, currentStageIndex, STATUS_LABELS, type BookingStatus } from '@shared';
+import { formatINR, currentStageIndex, isMissed, isOverdue, slotPassed, STATUS_LABELS, type BookingStatus } from '@shared';
 import { api } from '../api';
 import PriceEditor from './PriceEditor';
 import { useLoad, StatusPill, When, Stars, Photos, Modal, SlotPicker, useAction, ServiceIcon } from '../ui';
-import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, Repeat, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
+import { Calendar, Camera, Check, FileText, Flag, HardHat, History, ListChecks, MapPin, Repeat, Square, SquareCheck, Star, Sun, TriangleAlert, UserRound, Wallet } from 'lucide-react';
 
 export default function BookingDetail() {
   const { id } = useParams();
@@ -23,6 +23,7 @@ export default function BookingDetail() {
   const canAssign = ['booked', 'assigned', 'on_the_way'].includes(b.status);
   // Reschedule only before work starts; after that a complaint gets exactly one free redo.
   const canReschedule = ['unscheduled', 'booked', 'assigned', 'on_the_way'].includes(b.status);
+  const missed = isMissed(b);
   const openIssue = (b.issues || []).find((i: any) => i.status !== 'resolved' && !i.redo_booking_id);
   const redoIssue = (b.issues || []).find((i: any) => i.redo_booking_id);
   const stages = b.stages || [];
@@ -129,6 +130,14 @@ export default function BookingDetail() {
           <div className="small muted" style={{ marginTop: 6 }}>
             {b.site_label}: {b.address} – {b.pincode}
           </div>
+          <div className="small" style={{ marginTop: 4 }}>
+            <MapPin className="i" />{' '}
+            {b.lat != null ? (
+              <a href={`https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lng}`} target="_blank" rel="noreferrer">Exact location on map</a>
+            ) : (
+              <span className="bad">No exact map pin yet</span>
+            )}
+          </div>
           <div className="small" style={{ marginTop: 6 }}>
             <Sun className="i" /> {b.system_kw} kW · {b.panel_count} panels · {b.panel_brand} / {b.inverter_brand}
           </div>
@@ -146,7 +155,15 @@ export default function BookingDetail() {
           ) : (
             <div style={{ color: 'var(--bad)', fontWeight: 600 }}>Not assigned yet</div>
           )}
-          {canAssign && b.date && aw && (
+          {(missed || isOverdue(b)) && (
+            <div className="err" style={{ marginTop: 8 }}>
+              <b>This slot is over.</b> {missed ? 'Nobody was assigned in time.' : 'The job was not started.'} Pick a new time first, then assign a technician.
+              <div style={{ marginTop: 8 }}>
+                <button className="primary" onClick={() => setResched({})}>Reschedule</button>
+              </div>
+            </div>
+          )}
+          {canAssign && b.date && aw && !slotPassed(b.date, b.slot) && (
             <div style={{ marginTop: 10 }}>
               <label className="f">{b.worker_name ? 'Reassign to' : 'Assign to'} (free on {b.date} {b.slot})</label>
               {aw.free.length ? (

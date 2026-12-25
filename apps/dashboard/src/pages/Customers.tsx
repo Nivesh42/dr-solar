@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { formatINR } from '@shared';
-import { useLoad, StatusPill, When, Stars, Photos, Empty } from '../ui';
+import { useLoad, StatusPill, When, Stars, Photos, Empty, DeleteButton } from '../ui';
 import { ClipboardList, FileText, Repeat, Sun } from 'lucide-react';
 
 export default function Customers() {
@@ -59,7 +59,10 @@ export function CustomerDetail() {
     <div className="stack">
       <div>
         <Link to="/customers" className="small">← Customers</Link>
-        <h1 style={{ marginTop: 4 }}>{c.name || 'Unnamed customer'}</h1>
+        <div className="topbar" style={{ margin: '4px 0 0' }}>
+          <h1>{c.name || 'Unnamed customer'}</h1>
+          <DeleteButton path={`/admin/customers/${c.id}`} label={`${c.name || 'this customer'} and all their personal data`} onDone={() => nav('/customers')} />
+        </div>
         <div className="muted">{c.phone} · {c.email}</div>
       </div>
       <div className="grid g2">

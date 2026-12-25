@@ -129,14 +129,14 @@ describe('Dec 22 changes: one redo per complaint, office pricing, photo compress
     assert.match(msg.title, /extra charges/);
   });
 
-  it('4. Photos are shrunk to 1600px JPEG and lose their metadata (GPS)', async () => {
+  it('4. Photos are shrunk to 1600px WebP and lose their metadata (GPS)', async () => {
     const big = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: { r: 90, g: 120, b: 160 } } })
       .jpeg({ quality: 98 })
       .withExif({ IFD0: { Copyright: 'secret-location-test' } })
       .toBuffer();
     const { buf, detected } = await optimizeImage(big, detectImageType(big)!);
     const meta = await sharp(buf).metadata();
-    assert.equal(detected.ext, '.jpg');
+    assert.equal(detected.ext, '.webp');
     assert.equal(Math.max(meta.width!, meta.height!), 1600);
     assert.equal(meta.exif, undefined, 'metadata removed');
     assert.ok(buf.length < big.length, `smaller: ${buf.length} < ${big.length}`);

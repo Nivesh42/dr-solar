@@ -93,6 +93,23 @@ export const SLOT_LABEL = (slot: string | null | undefined) => {
   return `${fmt(a)} – ${fmt(b)}`;
 };
 
+/** True once a slot's end time (India time) is over. Same rule as the server. */
+export function slotPassed(date: string | null | undefined, slot: string | null | undefined, now = Date.now()): boolean {
+  if (!date || !slot) return false;
+  const end = Date.parse(`${date}T${slot.split('-')[1]}:00+05:30`);
+  return Number.isFinite(end) && end <= now;
+}
+/** Nobody was assigned before the slot ended: the booking must be rescheduled. */
+export const isMissed = (b: { status: string; worker_id?: number | null; date?: string | null; slot?: string | null }) =>
+  b.status === 'booked' && !b.worker_id && slotPassed(b.date, b.slot);
+/** A technician was assigned but the slot ended before the job was started. */
+export const isOverdue = (b: { status: string; date?: string | null; slot?: string | null }) =>
+  ['assigned', 'on_the_way'].includes(b.status) && slotPassed(b.date, b.slot);
+
+/** The server can take about a minute to wake up on the free plan, so give up only after that. */
+const REQUEST_TIMEOUT_MS = 75_000;
+const UPLOAD_TIMEOUT_MS = 180_000;
+
 /** Minimal fetch-based API client shared by all frontends. */
 export function createApi(getBase: () => string, getToken: () => string | null | undefined) {
   async function request<T = any>(method: string, path: string, body?: any): Promise<T> {
@@ -105,8 +122,18 @@ export function createApi(getBase: () => string, getToken: () => string | null |
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    const res = await fetch(getBase() + path, { method, headers, body: payload });
-    const text = await res.text();
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), body instanceof FormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetch(getBase() + path, { method, headers, body: payload, signal: ctl.signal });
+      text = await res.text();
+    } catch {
+      throw new Error(ctl.signal.aborted ? 'The server took too long to answer. Please try again.' : 'Could not reach Dr Solar. Check your internet and try again.');
+    } finally {
+      clearTimeout(timer);
+    }
     const data = text ? JSON.parse(text) : null;
     if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
     return data as T;

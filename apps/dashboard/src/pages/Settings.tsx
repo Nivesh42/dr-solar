@@ -21,6 +21,10 @@ export default function Settings() {
           low_rating_threshold: Number(s.low_rating_threshold),
           partner_name: String(s.partner_name || '').trim(),
           partner_offer: String(s.partner_offer || '').trim(),
+          sponsor_name: String(s.sponsor_name || '').trim(),
+          sponsor_text: String(s.sponsor_text || '').trim(),
+          sponsor_phone: String(s.sponsor_phone || '').trim(),
+          sponsor_url: String(s.sponsor_url || '').trim(),
           slot_times: String(s.slot_text).split('\n').map((x: string) => x.trim()).filter((x: string) => /^\d\d:\d\d-\d\d:\d\d$/.test(x)),
         }),
       'Settings saved',
@@ -28,7 +32,7 @@ export default function Settings() {
   const F = ({ k, l, type = 'text', hint }: any) => (
     <div className="field">
       <label className="f">{l}</label>
-      <input type={type} value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} />
+      <input type={type} value={s[k] ?? ''} onChange={(e) => setS({ ...s, [k]: e.target.value })} />
       {hint && <div className="small muted">{hint}</div>}
     </div>
   );
@@ -48,6 +52,12 @@ export default function Settings() {
         <h3>Partner sharing</h3>
         {F({ k: 'partner_name', l: 'Partner name', hint: 'The business customers can choose to share their details with. Leave empty to turn sharing off.' })}
         {F({ k: 'partner_offer', l: 'What the partner offers', hint: 'Shown to customers, e.g. "battery storage, inverter upgrades and solar maintenance".' })}
+        <h3>Sponsored space</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>Shown in the customer app after payment and before the rating, always marked “Sponsored”. Only the owner can change it.</p>
+        {F({ k: 'sponsor_name', l: 'Business name', hint: 'Leave empty to hide the space.' })}
+        {F({ k: 'sponsor_text', l: 'Message' })}
+        {F({ k: 'sponsor_phone', l: 'Phone (adds Call and WhatsApp buttons)' })}
+        {F({ k: 'sponsor_url', l: 'Website (must start with https://)' })}
         <button className="primary" disabled={busy} onClick={save}>Save settings</button>
       </div>
     </div>

@@ -4,12 +4,12 @@ import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/ibm-plex-sans/700.css';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { BrowserRouter, NavLink, Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import './styles.css';
 import { api, getToken, setToken } from './api';
 import { ToastProvider, useLoad } from './ui';
 import {
-  CalendarDays, ClipboardList, Database, Droplets, Monitor, Moon, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
+  CalendarDays, ClipboardList, Database, Droplets, Menu, Monitor, Moon, Flag, Handshake, HardHat, LayoutDashboard, LogOut, Mail, MapPin, Package, Repeat, Settings as SettingsIcon, Sun, Users, Wallet,
 } from 'lucide-react';
 import Overview from './pages/Overview';
 import Bookings from './pages/Bookings';
@@ -121,9 +121,34 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       {badge ? <span className="badge">{badge}</span> : null}
     </NavLink>
   );
+  // Phone layout: the menu becomes a drawer, and table rows become cards labelled with their column names.
+  const [menu, setMenu] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    setMenu(false);
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  useEffect(() => {
+    const main = document.querySelector('.main')!;
+    const label = () =>
+      main.querySelectorAll('table').forEach((t) => {
+        const heads = [...t.querySelectorAll('thead th')].map((h) => h.textContent || '');
+        if (heads.length) t.querySelectorAll('tbody tr').forEach((r) => [...r.children].forEach((c, i) => c.setAttribute('data-label', heads[i] || '')));
+      });
+    label();
+    const mo = new MutationObserver(label);
+    mo.observe(main, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   return (
     <div className="shell">
-      <nav className="side">
+      <header className="mobilebar">
+        <button aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Menu /></button>
+        <b>Dr Solar</b>
+        {ov?.unassigned ? <span className="badge" title="Bookings without a technician">{ov.unassigned}</span> : null}
+      </header>
+      {menu && <div className="scrim" onClick={() => setMenu(false)} />}
+      <nav className={'side' + (menu ? ' open' : '')}>
         <div className="logo">
           <span><Sun /></span> Dr Solar
         </div>

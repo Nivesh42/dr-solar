@@ -1,16 +1,17 @@
 import { Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { formatDate, SLOT_LABEL } from '@shared';
-import { useLoad, Screen, Card, T, Row, Pill, C, ServiceIcon, IconText } from '../kit';
+import { formatDate, isOverdue, SLOT_LABEL } from '@shared';
+import { useLoad, Screen, Card, T, Row, Pill, C, ServiceIcon, IconText, LoadState } from '../kit';
 import { Coffee, MapPin, Sun, UserRound } from 'lucide-react-native';
 
 export default function Jobs() {
   const nav = useNavigation<any>();
   const { params } = useRoute<any>();
   const scope = params?.scope || 'today';
-  const { data, refresh, refreshing } = useLoad<any[]>(`/worker/jobs?scope=${scope}`, 10000);
+  const { data, error, reload, refresh, refreshing } = useLoad<any[]>(`/worker/jobs?scope=${scope}`, 10000);
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
+      <LoadState q={{ data, error, reload }} />
       {data && !data.length && (
         <Card>
           <Row>
@@ -25,7 +26,8 @@ export default function Jobs() {
             <Text style={{ fontWeight: '700', fontSize: 17, color: C.ink, letterSpacing: -0.2 }}>{SLOT_LABEL(j.slot)}</Text>
             <Pill status={j.status} />
           </Row>
-          {scope !== 'today' && <T.muted>{formatDate(j.date)}</T.muted>}
+          {(scope !== 'today' || isOverdue(j)) && <T.muted>{formatDate(j.date)}</T.muted>}
+          {isOverdue(j) && <Text style={{ color: C.bad, fontWeight: '600', marginTop: 4 }}>Slot is over · call the office</Text>}
           <Row style={{ marginTop: 8 }}>
             <ServiceIcon code={j.service_code} size={16} />
             <Text style={{ fontWeight: '600', fontSize: 15, color: C.ink }}>

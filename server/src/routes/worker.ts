@@ -3,7 +3,7 @@ import { q, one, tx, json, todayIST } from '../db.js';
 import { h, bad, notFound, tooMany, auth, notify, notifyAdmin, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL, HttpError } from '../lib.js';
 import { rateLimit, safeEqual } from '../security.js';
 import { isSafeUploadUrl } from '../storage.js';
-import { amountDue, recordPayment } from './customer.js';
+import { amountDue, recordPayment, parseLocation } from './customer.js';
 
 export const workerRouter = Router();
 workerRouter.use(auth('worker'));
@@ -34,7 +34,9 @@ workerRouter.get(
     const today = todayIST();
     const where =
       scope === 'today'
-        ? `b.date=$2 AND b.status NOT IN ('cancelled')`
+        ? // Unfinished jobs from earlier days stay here; otherwise they would vanish from the app.
+          `((b.date=$2 AND b.status NOT IN ('cancelled'))
+            OR (b.date<$2 AND b.status IN ('assigned','on_the_way','started','quote_pending','in_progress')))`
         : scope === 'upcoming'
           ? `b.date>$2 AND b.status NOT IN ('cancelled','completed')`
           : `b.status IN ('work_submitted','completed','issue_raised') AND $2::text IS NOT NULL`;
@@ -105,6 +107,21 @@ workerRouter.post(
   '/jobs/:id/quote',
   h(async () => {
     throw new HttpError(410, 'Prices are set by the office now. Use "Ask office to add a service" instead.');
+  }),
+);
+
+// Technician standing at the site can save (or correct) the exact map pin for next time.
+workerRouter.post(
+  '/jobs/:id/location',
+  h(async (req) => {
+    const b = await myJob(req);
+    if (![...EDITABLE_WORK_STATUSES, 'work_submitted'].includes(b.status)) throw bad('Start the job first: the location is saved while you are at the site');
+    const loc = parseLocation(req.body);
+    if (!loc) throw bad('Location is missing');
+    if (Number(req.body?.accuracy) > 100) throw bad('GPS is not accurate enough yet. Step outside, wait a few seconds and try again.');
+    await q(`UPDATE sites SET lat=$2, lng=$3, location_source='technician' WHERE id=$1`, [b.site_id, loc.lat, loc.lng]);
+    await addEvent(b.id, b.status, 'worker', 'Exact site location saved');
+    return withDue(await bookingDetail(b.id));
   }),
 );
 

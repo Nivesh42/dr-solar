@@ -11,6 +11,9 @@ export default function Account() {
   const cat = useLoad<any>('/catalog');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
+  // Google users' numbers are not checked by SMS, so they can correct them here.
+  const phoneEditable = user?.phone_verified === false;
+  const [phone, setPhone] = useState(user?.phone || '');
   const { busy, run } = useBusy();
 
   useEffect(() => {
@@ -69,8 +72,14 @@ export default function Account() {
       <Screen>
         <T.h1>Account</T.h1>
         <Card>
-          <T.label>Mobile</T.label>
-          <T.p style={{ marginBottom: 14, marginTop: 4 }}>{user?.phone ? `+91 ${user.phone}${user.phone_verified === false ? ' (not verified)' : ''}` : 'Not linked'}</T.p>
+          {phoneEditable ? (
+            <Input label="Mobile number (for the technician to call)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={10} />
+          ) : (
+            <>
+              <T.label>Mobile</T.label>
+              <T.p style={{ marginBottom: 14, marginTop: 4 }}>+91 {user?.phone}</T.p>
+            </>
+          )}
           <Input label="Name" value={name} onChangeText={setName} />
           <Input label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           <Btn
@@ -78,7 +87,7 @@ export default function Account() {
             busy={busy}
             onPress={() =>
               run(async () => {
-                const updated = await api.patch('/auth/me', { name, email });
+                const updated = await api.patch('/auth/me', { name, email, phone: phoneEditable ? phone : undefined });
                 setUser(updated);
                 Alert.alert('Saved', 'Your profile has been updated.');
               })

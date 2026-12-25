@@ -13,6 +13,7 @@ import { workerRouter } from './routes/worker.js';
 import { adminRouter } from './routes/admin.js';
 import { paymentsApiRouter, paymentsWebRouter } from './routes/payments.js';
 import { legalRouter } from './routes/legal.js';
+import { mapRouter } from './routes/map.js';
 
 const DEV_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i;
 
@@ -123,6 +124,7 @@ export function createApp(opts: { isReady?: () => boolean; demoMode?: boolean; a
     }),
   );
   app.use('/payments', paymentsWebRouter);
+  app.use(mapRouter); // /map-picker (shown inside the customer app)
   app.use(legalRouter); // /privacy, /support, /delete-account (public pages for the app stores)
   app.use('/api/auth', authRouter);
   app.use('/api/worker', workerRouter);

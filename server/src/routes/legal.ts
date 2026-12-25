@@ -1,6 +1,8 @@
 import { Router, type Response } from 'express';
 import { getSetting } from '../db.js';
 import { partnerConfig } from '../partner.js';
+import { sponsorConfig } from '../lib.js';
+import { smsLoginEnabled } from './auth.js';
 
 /**
  * Public pages the app stores require: a privacy policy URL, a support URL (Apple) and a
@@ -9,7 +11,7 @@ import { partnerConfig } from '../partner.js';
  */
 export const legalRouter = Router();
 
-const POLICY_DATE = '20 December 2026';
+const POLICY_DATE = '25 December 2026';
 
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -61,6 +63,7 @@ legalRouter.get('/privacy', async (_req, res, next) => {
   try {
     const d = await details();
     const partner = await partnerConfig();
+    const sponsor = await sponsorConfig();
     const pn = partner ? esc(partner.name) : '';
     page(
       res,
@@ -73,14 +76,20 @@ We process personal data under India's Digital Personal Data Protection Act, 202
 
 <h2>What we collect</h2>
 <ul>
-  <li><b>Account details:</b> your mobile number (used for OTP login), and optionally your name and email address. If you sign in with Google, we receive your name and email from Google.</li>
+  <li><b>Account details:</b> your name and email address, which we receive from Google when you sign in, and the mobile number you give us so our technician can reach you.</li>
+  <li><b>Exact map location of your site (optional):</b> the pin you place on the map. If you tap "Use my current location", the app reads your phone's location once to place the pin. We never read it in the background. A technician at your site may also save or correct the pin.</li>
   <li><b>Site details:</b> the address and pincode of your solar installation, system size, number of panels, panel and inverter brand, roof type, year installed, and any notes you add. Optionally: whether it is on-grid, off-grid or hybrid, whether you have a battery, and your approximate monthly electricity bill.</li>
   <li><b>Photos:</b> photos you upload of your panels or site, and before/after photos our technicians take during a visit. Camera and photo library access is used only when you choose to add a photo.</li>
   <li><b>Bookings and service records:</b> visits, AMC plans, quotes, checklists, ratings, reviews and issues you report.</li>
   <li><b>Payments:</b> amount, status and reference numbers. Online payments are handled by Razorpay; we never see or store your card, UPI PIN or bank details.</li>
   <li><b>Device data:</b> a push notification token so we can send you booking updates.</li>
 </ul>
-<p>We do not collect your precise location, contacts, or browsing activity, and we do not show ads.</p>
+<p>We do not track your location, and we do not collect your contacts or browsing activity.</p>${
+        sponsor
+          ? `
+<p>The app shows one promotional space, marked "Sponsored", for ${esc(sponsor.name)}. It is the same for everyone: we do not use your data to choose it, and showing it does not share your data with ${esc(sponsor.name)}.</p>`
+          : ''
+      }
 
 <h2>How we use it</h2>
 <ul>
@@ -95,8 +104,8 @@ We process personal data under India's Digital Personal Data Protection Act, 202
 
 <h2>Who we share it with</h2>
 <ul>
-  <li><b>Our technicians:</b> your name, phone number, site address and booking details, only for visits assigned to them.</li>
-  <li><b>Service providers</b> who process data for us: Razorpay (payments), MSG91 (SMS), WhatsApp messaging providers, Resend (email), Expo (push notifications), Google (optional sign-in), Supabase (database and photo storage) and Render (hosting).</li>
+  <li><b>Our technicians:</b> your name, phone number, site address, map pin and booking details, only for visits assigned to them.</li>
+  <li><b>Service providers</b> who process data for us: Razorpay (payments), MSG91 (SMS), WhatsApp messaging providers, Resend (email), Expo (push notifications), Google (sign-in), OpenStreetMap (map images when you place your pin), Supabase (database and photo storage) and Render (hosting).</li>
   <li><b>Authorities,</b> when the law requires it.</li>
 </ul>${
         partner
@@ -192,6 +201,23 @@ $('del').onclick = async () => {
 legalRouter.get('/delete-account', async (_req, res, next) => {
   try {
     const d = await details();
+    if (!smsLoginEnabled()) {
+      // Customers sign in with Google and no SMS can be sent, so requests come to the office,
+      // which deletes the account from the dashboard (Customers → Delete customer).
+      page(
+        res,
+        `Delete your account – ${d.name}`,
+        `<h1>Delete your Dr Solar account</h1>
+<p><b>In the app (immediate):</b> open the <b>Account</b> tab and tap <b>Delete account</b>.</p>
+<p><b>Without the app:</b> contact us and ask us to delete your account. Tell us the Google email address you sign in with and the mobile number on your account. We will confirm it is you and delete the account within 7 days.</p>
+<ul>${contactLines(d)}</ul>
+<div class="box">
+  <b>What is deleted:</b> your name, mobile number, email, Google sign-in link, site addresses, map pins and notes, photos, reviews and notifications. Upcoming visits and AMC plans are cancelled.<br>
+  <b>What is kept:</b> invoices and payment records, with your personal details removed, for as long as Indian tax law requires (generally 8 years).
+</div>`,
+      );
+      return;
+    }
     page(
       res,
       `Delete your account – ${d.name}`,

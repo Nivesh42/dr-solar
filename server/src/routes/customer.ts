@@ -3,7 +3,7 @@ import { q, one, tx, lockZoneDate, json, todayIST, addDays, addMonths, diffDays,
 import {
   h, bad, notFound, conflict, auth, notify, notifyAdmin, otp, addEvent, setStatus, estimateFor, planPrice, zoneForPincode,
   slotAvailability, assertSlotOpen, assertValidDate, bookingDetail, BOOKING_LIST_SQL, newBookingCode,
-  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, HttpError, DEMO_MODE,
+  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, HttpError, DEMO_MODE, sponsorConfig,
 } from '../lib.js';
 
 import { partnerConfig, setPartnerConsent } from '../partner.js';
@@ -155,6 +155,7 @@ customerRouter.get(
       online_payments: getRazorpayConfig().enabled || DEMO_MODE,
     },
     partner: await partnerConfig(),
+    sponsor: await sponsorConfig(),
   })),
 );
 
@@ -180,6 +181,15 @@ customerRouter.get(
 customerRouter.get('/sites', C, h(async (req) => q(`SELECT * FROM sites WHERE customer_id=$1 ORDER BY id`, [req.user!.id])));
 
 const SYSTEM_TYPES = ['on_grid', 'off_grid', 'hybrid'];
+/** Reads a map pin. Returns null when none was given; refuses points outside India (bad GPS, swapped numbers). */
+export function parseLocation(b: any): { lat: number; lng: number } | null {
+  if (b?.lat == null || b?.lng == null || b.lat === '' || b.lng === '') return null;
+  const lat = Number(b.lat);
+  const lng = Number(b.lng);
+  if (!(lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98)) throw bad('That map location is outside India. Please set it again.');
+  return { lat, lng };
+}
+
 const siteFields = (b: any) => [
   b.label || 'Home',
   b.address,
@@ -208,10 +218,11 @@ customerRouter.post(
     if (!b.panel_count || Number(b.panel_count) < 1) throw bad('Number of panels is required');
     const z = await zoneForPincode(b.pincode);
     if (!z) throw bad(`Sorry, we don't serve pincode ${b.pincode} yet. We currently cover Udaipur and nearby areas.`);
+    const loc = parseLocation(b);
     return one(
-      `INSERT INTO sites(customer_id,label,address,pincode,system_kw,panel_count,panel_brand,inverter_brand,roof_type,roof_height,water_available,install_year,photos,notes,system_type,has_battery,monthly_bill,zone_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [req.user!.id, ...siteFields(b), z.id],
+      `INSERT INTO sites(customer_id,label,address,pincode,system_kw,panel_count,panel_brand,inverter_brand,roof_type,roof_height,water_available,install_year,photos,notes,system_type,has_battery,monthly_bill,zone_id,lat,lng,location_source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
+      [req.user!.id, ...siteFields(b), z.id, loc?.lat ?? null, loc?.lng ?? null, loc ? 'customer' : null],
     );
   }),
 );
@@ -225,10 +236,12 @@ customerRouter.patch(
     const b = { ...site, ...req.body };
     const z = await zoneForPincode(b.pincode);
     if (!z) throw bad(`Sorry, we don't serve pincode ${b.pincode} yet.`);
+    const loc = parseLocation(b);
+    const moved = loc?.lat !== (site.lat ?? undefined) || loc?.lng !== (site.lng ?? undefined);
     return one(
       `UPDATE sites SET label=$2,address=$3,pincode=$4,system_kw=$5,panel_count=$6,panel_brand=$7,inverter_brand=$8,roof_type=$9,roof_height=$10,
-         water_available=$11,install_year=$12,photos=$13,notes=$14,system_type=$15,has_battery=$16,monthly_bill=$17,zone_id=$18 WHERE id=$1 RETURNING *`,
-      [site.id, ...siteFields(b), z.id],
+         water_available=$11,install_year=$12,photos=$13,notes=$14,system_type=$15,has_battery=$16,monthly_bill=$17,zone_id=$18,lat=$19,lng=$20,location_source=$21 WHERE id=$1 RETURNING *`,
+      [site.id, ...siteFields(b), z.id, loc?.lat ?? null, loc?.lng ?? null, loc ? (moved ? 'customer' : site.location_source) : null],
     );
   }),
 );

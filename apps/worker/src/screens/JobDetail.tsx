@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
-import { formatDate, formatINR, SLOT_LABEL } from '@shared';
+import { formatDate, formatINR, isOverdue, SLOT_LABEL } from '@shared';
+import { currentPosition } from '../location';
 import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, PhotoStrip, pickAndUpload, sampleUpload, Loading, Divider, C, ServiceIcon, IconText, Notice, Stars, TickBox } from '../kit';
-import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, MessageSquarePlus, Navigation, PartyPopper, Phone, Send, Smartphone, Sun, Truck, UserRound, Wallet } from 'lucide-react-native';
+import { Banknote, Camera, CircleAlert, CircleCheck, Droplet, FileText, Flag, FlaskConical, Hourglass, Image as ImageIcon, KeyRound, ListChecks, LocateFixed, MessageSquarePlus, Navigation, PartyPopper, Phone, Send, Smartphone, Sun, Truck, UserRound, Wallet } from 'lucide-react-native';
 
 const WORKING = ['started', 'in_progress', 'quote_pending'];
 
@@ -18,6 +19,7 @@ export default function JobDetail() {
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState('');
   const [uploading, setUploading] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const syncedJobId = useRef<number | null>(null);
   const notesDirty = useRef(false);
@@ -99,6 +101,22 @@ export default function JobDetail() {
       savingCheck.current = false;
     }
   };
+  const hasPin = j.lat != null && j.lng != null;
+  const mapsUrl = hasPin
+    ? `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${j.lat},${j.lng}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${j.address} ${j.pincode}`)}`;
+  const savePin = () =>
+    confirmAction('Save location?', 'Stand next to the solar panels. Your current position becomes the exact location for this customer.', 'Save', async () => {
+      setLocating(true);
+      try {
+        const p = await currentPosition();
+        await act(() => api.post(`/worker/jobs/${j.id}/location`, p));
+      } catch (e: any) {
+        Alert.alert('Location not saved', e.message);
+      } finally {
+        setLocating(false);
+      }
+    });
   const sendExtra = () =>
     act(async () => {
       await api.post(`/worker/jobs/${j.id}/request-extra`, { note: extraNote.trim() });
@@ -148,9 +166,20 @@ export default function JobDetail() {
       <Card>
         <T.h2 icon={UserRound}>{j.customer_name}</T.h2>
         <T.p>{j.address} – {j.pincode}</T.p>
-        <Row style={{ marginTop: 12 }}>
+        <Row style={{ marginTop: 8, gap: 6 }}>
+          {hasPin ? <CircleCheck size={15} color={C.ok} strokeWidth={2} /> : <CircleAlert size={15} color={C.bad} strokeWidth={2} />}
+          <Text style={{ flex: 1, color: hasPin ? C.text2 : C.bad, fontWeight: hasPin ? '400' : '600' }}>
+            {hasPin
+              ? `Exact location ${j.location_source === 'technician' ? 'saved by a technician on site' : 'pinned by the customer'}`
+              : 'No exact pin. Navigate searches the written address and may be wrong: call the customer to confirm.'}
+          </Text>
+        </Row>
+        <Row style={{ marginTop: 12, flexWrap: 'wrap' }}>
           <Btn small kind="ghost" icon={Phone} title="Call" onPress={() => Linking.openURL(`tel:${j.customer_phone}`)} />
-          <Btn small kind="ghost" icon={Navigation} title="Navigate" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${j.address} ${j.pincode}`)}`)} />
+          <Btn small kind={hasPin ? 'primary' : 'ghost'} icon={Navigation} title={hasPin ? 'Navigate' : 'Search address'} onPress={() => Linking.openURL(mapsUrl)} />
+          {(working || j.status === 'work_submitted') && (
+            <Btn small kind="ghost" icon={LocateFixed} busy={locating} title={hasPin ? 'Correct the pin' : 'Save this spot as the pin'} onPress={savePin} />
+          )}
         </Row>
         <Divider />
         <IconText icon={Sun}>{Number(j.system_kw)} kW · {j.panel_count} panels</IconText>
@@ -166,6 +195,9 @@ export default function JobDetail() {
         {j.site_photos?.length > 0 && <View style={{ marginTop: 8 }}><PhotoStrip urls={j.site_photos} size={70} /></View>}
       </Card>
 
+      {isOverdue(j) && (
+        <Notice icon={CircleAlert} tone="bad" title="This slot is over">Call the customer and the office before you go. The office may need to reschedule.</Notice>
+      )}
       {/* ---------- before arrival ---------- */}
       {j.status === 'assigned' && <Btn title="I'm on my way" icon={Truck} kind="brand" busy={busy} style={{ marginBottom: 12 }} onPress={() => act(() => api.post(`/worker/jobs/${j.id}/on-the-way`))} />}
       {['assigned', 'on_the_way'].includes(j.status) && (

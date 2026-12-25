@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, Switch, Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { formatINR, formatDate, SLOT_LABEL, STATUS_LABELS, type BookingStatus } from '@shared';
+import { formatINR, formatDate, SLOT_LABEL, STATUS_LABELS, isMissed, type BookingStatus } from '@shared';
 import { AfterServiceOffer } from '../PartnerConsent';
+import SponsorCard from '../SponsorCard';
 import { api, confirmAction, useLoad, useBusy, Screen, Card, Btn, Input, T, Row, Pill, StageTracker, PhotoStrip, pickAndUpload, Loading, Divider, C, Notice, ServiceIcon, IconText, Stars, TickBox } from '../kit';
-import { Calendar, Camera, Check, Circle, CircleCheck, CircleDot, CreditCard, FileText, Flag, HardHat, History, House, ImagePlus, KeyRound, Landmark, ListChecks, Phone, Receipt, Smartphone, Star, Wallet } from 'lucide-react-native';
+import { Calendar, CalendarClock, Camera, Check, Circle, CircleCheck, CircleDot, CreditCard, FileText, Flag, HardHat, History, House, ImagePlus, KeyRound, Landmark, ListChecks, Phone, Receipt, Smartphone, Star, Wallet } from 'lucide-react-native';
 
 export default function BookingDetail() {
   const nav = useNavigation<any>();
@@ -65,6 +66,12 @@ export default function BookingDetail() {
         )}
       </Card>
 
+      {isMissed(b) && (
+        <Notice icon={CalendarClock} tone="bad" title="Sorry, we missed this slot">
+          <T.muted style={{ marginTop: 2, marginBottom: 10 }}>No technician was free in time. Please pick a new date and time.</T.muted>
+          <Btn small title="Pick a new time" style={{ alignSelf: 'flex-start' }} onPress={() => nav.navigate('ScheduleVisit', { id: b.id })} />
+        </Notice>
+      )}
       {showOtp && b.status !== 'booked' && (
         <Card style={{ backgroundColor: C.heroBg, borderColor: C.heroLine }}>
           <Row style={{ gap: 6 }}>
@@ -124,35 +131,6 @@ export default function BookingDetail() {
         </Card>
       )}
 
-      {b.status === 'work_submitted' && (
-        <Card style={{ borderColor: C.ink, borderWidth: 1.5 }}>
-          <T.h2 icon={Star}>How did we do?</T.h2>
-          <T.muted>Check the before/after photos below, rate the job and mark it complete. It will auto-complete in {autoCompleteHours} hours if there's no response.</T.muted>
-          <Stars value={rating} onChange={setRating} size={34} />
-          <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
-          <Btn title="Mark as complete" icon={Check} kind="ok" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
-          <Btn title="Something's not right" icon={Flag} kind="danger" style={{ marginTop: 8 }} onPress={() => setIssueOpen(true)} />
-        </Card>
-      )}
-      {b.status === 'completed' && !b.rating && (
-        <Card>
-          <T.h2 icon={Star}>Rate this service</T.h2>
-          <Stars value={rating} onChange={setRating} size={34} />
-          <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
-          <Btn title="Submit rating" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
-        </Card>
-      )}
-      {b.rating && (
-        <Card>
-          <T.h2>Your rating</T.h2>
-          <Stars value={b.rating} size={22} />
-          {b.review && <T.p style={{ marginTop: 4 }}>“{b.review}”</T.p>}
-          {b.status === 'completed' && !b.issues?.length && <Btn small kind="ghost" title="Report a problem" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setIssueOpen(true)} />}
-        </Card>
-      )}
-      {/* Asked once, after a happy visit (rated, no complaint) */}
-      {b.status === 'completed' && !!b.rating && !b.issues?.length && <AfterServiceOffer partner={cat.data?.partner} />}
-
       {(b.before_photos.length > 0 || b.after_photos.length > 0) && (
         <Card>
           <T.h2 icon={Camera}>Before</T.h2>
@@ -206,6 +184,37 @@ export default function BookingDetail() {
           </>
         )}
       </Card>
+
+      {['work_submitted', 'completed'].includes(b.status) && <SponsorCard sponsor={cat.data?.sponsor} />}
+
+      {b.status === 'work_submitted' && (
+        <Card style={{ borderColor: C.ink, borderWidth: 1.5 }}>
+          <T.h2 icon={Star}>How did we do?</T.h2>
+          <T.muted>Check the before/after photos above, rate the job and mark it complete. It will auto-complete in {autoCompleteHours} hours if there's no response.</T.muted>
+          <Stars value={rating} onChange={setRating} size={34} />
+          <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
+          <Btn title="Mark as complete" icon={Check} kind="ok" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
+          <Btn title="Something's not right" icon={Flag} kind="danger" style={{ marginTop: 8 }} onPress={() => setIssueOpen(true)} />
+        </Card>
+      )}
+      {b.status === 'completed' && !b.rating && (
+        <Card>
+          <T.h2 icon={Star}>Rate this service</T.h2>
+          <Stars value={rating} onChange={setRating} size={34} />
+          <Input placeholder="Write a review (optional)" value={review} onChangeText={setReview} />
+          <Btn title="Submit rating" busy={busy} disabled={!rating} onPress={() => act(() => api.post(`/bookings/${b.id}/complete`, { rating, review }))} />
+        </Card>
+      )}
+      {b.rating && (
+        <Card>
+          <T.h2>Your rating</T.h2>
+          <Stars value={b.rating} size={22} />
+          {b.review && <T.p style={{ marginTop: 4 }}>“{b.review}”</T.p>}
+          {b.status === 'completed' && !b.issues?.length && <Btn small kind="ghost" title="Report a problem" style={{ marginTop: 10, alignSelf: 'flex-start' }} onPress={() => setIssueOpen(true)} />}
+        </Card>
+      )}
+      {/* Asked once, after a happy visit (rated, no complaint) */}
+      {b.status === 'completed' && !!b.rating && !b.issues?.length && <AfterServiceOffer partner={cat.data?.partner} />}
 
       <Card>
         <T.h2 icon={History}>History</T.h2>

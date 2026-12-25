@@ -36,11 +36,11 @@ describe('Supabase Storage Adapter', () => {
 
     assert.equal(calls.length, 1);
     assert.equal(calls[0].method, 'POST');
-    assert.match(calls[0].url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/photos\/\d{4}-\d{2}\/.*\.jpg$/);
+    assert.match(calls[0].url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/photos\/\d{4}-\d{2}\/.*\.webp$/);
     assert.equal(calls[0].headers['apikey'], 'sb_secret_test_key');
     assert.equal(calls[0].headers['Authorization'], undefined, 'new secret keys must not be sent as Bearer');
-    assert.equal(calls[0].headers['Content-Type'], 'image/jpeg');
-    assert.match(saved.url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/public\/photos\/\d{4}-\d{2}\/.*\.jpg$/);
+    assert.equal(calls[0].headers['Content-Type'], 'image/webp');
+    assert.match(saved.url, /^https:\/\/abc123\.supabase\.co\/storage\/v1\/object\/public\/photos\/\d{4}-\d{2}\/.*\.webp$/);
     assert.equal(isSafeUploadUrl(saved.url), true);
 
     await storage.delete(saved.key);

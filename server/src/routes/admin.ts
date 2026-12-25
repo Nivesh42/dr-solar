@@ -3,11 +3,12 @@ import { q, one, tx, lockZoneDate, json, todayIST, getSetting } from '../db.js';
 import {
   h, bad, notFound, conflict, auth, notify, setStatus, addEvent, bookingDetail, BOOKING_LIST_SQL,
   freeWorkers, assertWorkerCanTakeBooking, assertSlotOpen, assertValidDate,
-  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, slotAvailability, HttpError, notifyAdmin,
+  completeBookingTx, notifyBookingCompleted, parsePagination, sendPaginated, slotAvailability, HttpError, notifyAdmin, slotHasPassed,
 } from '../lib.js';
 import { amountDue, createBooking } from './customer.js';
 import { hashPassword, verifyPassword } from '../security.js';
 import { refundPayment } from '../payments.js';
+import { deleteCustomerAccount } from '../accountDeletion.js';
 import { dataSummary, streamDataExport, streamPhotosExport, emptyPhotos, flushActivity } from '../dataTools.js';
 import {
   partnerSummary, leadRows, plantRows, withdrawalRows, toCsv, LEAD_COLUMNS, PLANT_COLUMNS, WITHDRAWAL_COLUMNS,
@@ -106,6 +107,7 @@ adminRouter.get(
     const b = await one<any>(`SELECT * FROM bookings WHERE id=$1`, [req.params.id]);
     if (!b) throw notFound();
     if (!b.date || !b.slot) return { free: [], all: [] };
+    if (slotHasPassed(b.date, b.slot)) return { free: [], all: [], slot_passed: true };
     const free = await freeWorkers(b.zone_id, b.date, b.slot, b.id);
     const all = await q(`SELECT id, name, phone, zone_ids FROM users WHERE role='worker' AND active ORDER BY name`);
     return { free, all };
@@ -418,6 +420,17 @@ crud(
 );
 crud('zones', 'zones', ['name', 'pincodes', 'active'], 'name', ['pincodes'], validateZone);
 
+// Deletes a customer who asked the office for it (same erasure as "Delete account" in the app). Owner only.
+adminRouter.delete(
+  '/customers/:id',
+  h(async (req) => {
+    const me = await one<any>(`SELECT admin_role FROM users WHERE id=$1`, [req.user!.id]);
+    if (me?.admin_role !== 'superadmin') throw new HttpError(403, 'Only the owner (superadmin) can delete customers');
+    await deleteCustomerAccount(Number(req.params.id), 'web');
+    return { result: 'removed', message: 'Customer deleted. Payment records are kept without personal details.' };
+  }),
+);
+
 // ---------------- delete setup items ----------------
 // Items never used are removed. Items that past bookings/payments point to are archived: hidden everywhere
 // and switched off, while old records keep their names. Items still in use are refused with a reason.
@@ -532,7 +545,7 @@ adminRouter.get(
     const s = req.query.q ? `%${req.query.q}%` : '%';
     const totalRow = await one<{ c: number }>(
       `SELECT count(*)::int AS c FROM users u
-       WHERE role='customer' AND (COALESCE(u.name,'') ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1 OR COALESCE(u.email,'') ILIKE $1)`,
+       WHERE role='customer' AND u.deleted_at IS NULL AND (COALESCE(u.name,'') ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1 OR COALESCE(u.email,'') ILIKE $1)`,
       [s],
     );
     const items = await q(
@@ -541,7 +554,7 @@ adminRouter.get(
               (SELECT count(*)::int FROM bookings WHERE customer_id=u.id AND status<>'cancelled') AS bookings,
               (SELECT count(*)::int FROM subscriptions WHERE customer_id=u.id AND status='active') AS amc,
               (SELECT COALESCE(sum(amount),0)::int FROM payments WHERE customer_id=u.id) AS spent
-       FROM users u WHERE role='customer' AND (COALESCE(u.name,'') ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1 OR COALESCE(u.email,'') ILIKE $1)
+       FROM users u WHERE role='customer' AND u.deleted_at IS NULL AND (COALESCE(u.name,'') ILIKE $1 OR COALESCE(u.phone,'') ILIKE $1 OR COALESCE(u.email,'') ILIKE $1)
        ORDER BY u.id DESC LIMIT $2 OFFSET $3`,
       [s, pg.limit, pg.offset],
     );
@@ -807,6 +820,16 @@ adminRouter.get('/settings', h(async () => Object.fromEntries((await q<any>(`SEL
 adminRouter.put(
   '/settings',
   h(async (req) => {
+    // The partner and promotional-space settings are the owner's agreements: only a superadmin may change them.
+    const owned = Object.entries(req.body || {}).filter(([k]) => /^(partner|sponsor)_/.test(k));
+    if (owned.length) {
+      const me = await one<any>(`SELECT admin_role FROM users WHERE id=$1`, [req.user!.id]);
+      if (me?.admin_role !== 'superadmin') {
+        for (const [k, v] of owned) {
+          if (json(await getSetting(k)) !== json(v)) throw new HttpError(403, 'Only the owner (superadmin) can change partner and promotion settings');
+        }
+      }
+    }
     await tx(async () => {
       for (const [k, v] of Object.entries(req.body || {})) {
         await q(`INSERT INTO settings(key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, json(v)]);

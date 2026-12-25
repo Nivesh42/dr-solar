@@ -345,6 +345,19 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE zones ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
     `,
   },
+  {
+    version: 10,
+    name: '010_site_location_and_slot_alerts',
+    up: /* sql */ `
+      -- Exact map pin of a solar system, set by the customer or by the technician on site
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
+      ALTER TABLE sites ADD COLUMN IF NOT EXISTS location_source TEXT;
+      -- "date slot" an alert was already sent for, so each missed/urgent slot alerts once
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS missed_alert_for TEXT;
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS soon_alert_for TEXT;
+    `,
+  },
 ];
 
 export async function runMigrations(migrations: Migration[] = MIGRATIONS): Promise<{ applied: string[]; currentVersion: number }> {

@@ -4,6 +4,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { api, useBusy, useLoad, Screen, Card, Btn, Input, T, Row, Chip, PhotoStrip, pickAndUpload, C } from '../kit';
 import { BatteryCharging, Camera, CircleAlert, CircleCheck, Image as ImageIcon, MapPin, Sun } from 'lucide-react-native';
 import { ConsentTick, usePartnerConsent } from '../PartnerConsent';
+import MapPicker from '../MapPicker';
 
 const ROOFS = ['RCC flat roof', 'Tin shed', 'Sloped roof', 'Ground mounted'];
 const HEIGHTS = ['Ground floor', '1–2 floors', '3+ floors'];
@@ -37,6 +38,7 @@ export default function SiteForm() {
   const partner = useLoad<any>('/catalog').data?.partner;
   const consent = usePartnerConsent();
   const [share, setShare] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const set = (k: string) => (v: any) => setF((p: any) => ({ ...p, [k]: v }));
 
   const checkPin = async (pin: string) => {
@@ -68,11 +70,31 @@ export default function SiteForm() {
 
   return (
     <Screen>
+      <MapPicker
+        open={mapOpen}
+        initial={f.lat != null && f.lng != null ? { lat: f.lat, lng: f.lng } : null}
+        onClose={() => setMapOpen(false)}
+        onPick={(p) => {
+          setF((prev: any) => ({ ...prev, lat: p.lat, lng: p.lng }));
+          setMapOpen(false);
+        }}
+      />
       <Card>
         <T.h2 icon={MapPin}>Location</T.h2>
         <Input label="Name this site" value={f.label} onChangeText={set('label')} placeholder="Home / Office / Factory" />
         <Input label="Full address" value={f.address} onChangeText={set('address')} multiline placeholder="House no, street, area, landmark" style={{ minHeight: 70 }} />
         <Input label="Pincode" value={f.pincode} onChangeText={checkPin} keyboardType="number-pad" maxLength={6} />
+        <T.muted style={{ marginBottom: 8 }}>
+          {f.lat != null ? 'The technician will be guided to this exact spot.' : 'Put a pin on the map so the technician reaches the right roof, not just the right street.'}
+        </T.muted>
+        <Btn
+          small
+          kind={f.lat != null ? 'ghost' : 'primary'}
+          icon={f.lat != null ? CircleCheck : MapPin}
+          title={f.lat != null ? 'Exact location set · change' : 'Set exact location on map'}
+          style={{ alignSelf: 'flex-start', marginBottom: 12 }}
+          onPress={() => setMapOpen(true)}
+        />
         {pinInfo && (
           <Row style={{ marginTop: -6, marginBottom: 8, gap: 6 }}>
             {pinInfo.startsWith('ok:') ? <CircleCheck size={15} color={C.ok} strokeWidth={2} /> : <CircleAlert size={15} color={C.bad} strokeWidth={2} />}

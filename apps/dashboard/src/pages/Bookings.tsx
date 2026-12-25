@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatINR } from '@shared';
-import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon } from '../ui';
+import { useLoad, StatusPill, When, Stars, Empty, ServiceIcon, SlotFlag } from '../ui';
 
 const FILTERS: [string, string][] = [
   ['', 'All'],
@@ -20,10 +20,15 @@ export default function Bookings() {
   const [sp, setSp] = useSearchParams();
   const status = sp.get('status') || '';
   const [qs, setQs] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(qs.trim()), 350); // search once typing pauses, not on every key
+    return () => clearTimeout(t);
+  }, [qs]);
   const [date, setDate] = useState('');
   const params = new URLSearchParams();
   if (status) params.set('status', status);
-  if (qs) params.set('q', qs);
+  if (search) params.set('q', search);
   if (date) params.set('date', date);
   const { data } = useLoad<any[]>('/admin/bookings?' + params.toString(), [], 15000);
   const nav = useNavigate();
@@ -80,6 +85,7 @@ export default function Bookings() {
                   </td>
                   <td>
                     <When date={b.date} slot={b.slot} />
+                    <SlotFlag b={b} />
                     {!b.date && b.due_date && <div className="small muted">due {b.due_date}</div>}
                   </td>
                   <td className="small">

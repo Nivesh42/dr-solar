@@ -287,11 +287,21 @@ export async function freeWorkers(zoneId: number, date: string, slot: string, ex
 }
 
 /** Validates that a specific worker is eligible and free to take a booking. */
+/** True once a slot's end time (India time) is over. */
+export function slotHasPassed(date: string | null | undefined, slot: string | null | undefined, now = new Date()): boolean {
+  if (!date || !slot) return false;
+  const end = Date.parse(`${date}T${String(slot).split('-')[1]}:00+05:30`);
+  return Number.isFinite(end) && end <= now.getTime();
+}
+
 export async function assertWorkerCanTakeBooking(worker: any, booking: any) {
   if (!worker || worker.role !== 'worker') throw bad('Pick a valid technician');
   if (!worker.active) throw bad(`${worker.name} is inactive and cannot be assigned`);
   if (!booking.date || !booking.slot) throw bad('Booking must have a date and slot before assigning a technician');
   if (!booking.zone_id) throw bad('Booking has no serviceable zone');
+  if (slotHasPassed(booking.date, booking.slot)) {
+    throw bad(`This slot (${booking.date}, ${booking.slot}) is already over. Reschedule the booking first, then assign a technician.`);
+  }
 
   const zones: number[] = Array.isArray(worker.zone_ids) ? worker.zone_ids.map(Number) : [];
   if (!zones.includes(Number(booking.zone_id))) {
@@ -360,6 +370,7 @@ export async function assertSlotOpen(
 
   const slotTimes = await getSetting<string[]>('slot_times');
   if (!slotTimes.includes(slot)) throw bad('Invalid time slot');
+  if (slotHasPassed(date, slot)) throw bad('That time slot is already over. Pick a later one.');
 
   if (date === today && !opts.allowShortNotice) {
     const now = nowTimeIST();
@@ -386,7 +397,7 @@ export async function bookingDetail(id: number) {
   const b = await one<any>(
     `SELECT b.*, st.name AS service_name, st.icon AS service_icon, st.stages, st.checklist, st.code AS service_code,
             s.label AS site_label, s.address, s.pincode, s.system_kw, s.panel_count, s.panel_brand, s.inverter_brand,
-            s.roof_type, s.roof_height, s.water_available, s.photos AS site_photos,
+            s.roof_type, s.roof_height, s.water_available, s.photos AS site_photos, s.lat, s.lng, s.location_source,
             c.name AS customer_name, c.phone AS customer_phone,
             w.name AS worker_name, w.phone AS worker_phone,
             z.name AS zone_name, p.name AS plan_name
@@ -451,6 +462,46 @@ export async function notifyBookingCompleted(
 export async function completeBooking(id: number, by: 'customer' | 'admin' | 'auto') {
   const b = await tx(() => completeBookingTx(id, by));
   await notifyBookingCompleted(b, by);
+}
+
+/**
+ * Watches bookings nobody has been assigned to (runs every minute):
+ * - 3 hours before the slot starts: alerts the office once.
+ * - after the slot is over: tells the customer to pick a new time and alerts the office, once per slot.
+ */
+export async function runSlotWatch(now = new Date()) {
+  const rows = await q<any>(
+    `SELECT id, code, date, slot, customer_id, missed_alert_for, soon_alert_for FROM bookings
+      WHERE status='booked' AND worker_id IS NULL AND date IS NOT NULL AND slot IS NOT NULL AND date <= $1`,
+    [todayIST()],
+  );
+  let missed = 0;
+  for (const b of rows) {
+    const key = `${b.date} ${b.slot}`;
+    if (slotHasPassed(b.date, b.slot, now)) {
+      if (b.missed_alert_for === key) continue;
+      await q(`UPDATE bookings SET missed_alert_for=$2 WHERE id=$1`, [b.id, key]);
+      await notify(b.customer_id, ['push', 'whatsapp'], 'Sorry, we missed your slot', `We could not send a technician for ${b.code} on ${b.date} (${b.slot}). Please pick a new time in the app.`);
+      await notifyAdmin('Slot missed – reschedule', `${b.code} (${b.date} ${b.slot}) had no technician. Reschedule it before assigning.`);
+      missed++;
+    } else if (b.soon_alert_for !== key) {
+      const start = Date.parse(`${b.date}T${String(b.slot).split('-')[0]}:00+05:30`);
+      if (start - now.getTime() > 3 * 3600_000) continue;
+      await q(`UPDATE bookings SET soon_alert_for=$2 WHERE id=$1`, [b.id, key]);
+      await notifyAdmin('Technician needed soon', `${b.code} is due today ${b.slot} and nobody is assigned yet.`);
+    }
+  }
+  return missed;
+}
+
+/** The promotional space shown to customers after payment and before the rating. Null when switched off. */
+export async function sponsorConfig() {
+  const s = async (k: string) => String((await getSetting<string>(k)) ?? '').trim();
+  const name = await s('sponsor_name');
+  if (!name) return null;
+  const phone = (await s('sponsor_phone')).replace(/[^\d+]/g, '');
+  const url = await s('sponsor_url');
+  return { name, text: await s('sponsor_text'), phone: phone || null, url: /^https?:\/\//i.test(url) ? url : null };
 }
 
 export async function runAutoComplete() {

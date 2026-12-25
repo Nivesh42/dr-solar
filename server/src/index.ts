@@ -1,7 +1,7 @@
 import os from 'node:os';
 import http from 'node:http';
 import { initDb, backupDb, closeDb } from './db.js';
-import { runAutoComplete, validateProductionConfig, ensureDefaultAdmin } from './lib.js';
+import { runAutoComplete, runSlotWatch, validateProductionConfig, ensureDefaultAdmin } from './lib.js';
 import { createApp } from './app.js';
 
 // 0) Fail fast if running in production mode with weak/missing secrets or CORS origins.
@@ -41,6 +41,8 @@ ready = true;
 
 setInterval(() => runAutoComplete().catch(console.error), 60_000);
 runAutoComplete().catch(console.error);
+setInterval(() => runSlotWatch().catch(console.error), 60_000);
+runSlotWatch().catch(console.error);
 
 // 3) Snapshot every 10 minutes when something changed, plus one right after startup.
 setInterval(() => backupDb().then((n) => n && console.log(`[backup] saved ${n}`)).catch(console.error), 10 * 60_000);

@@ -46,6 +46,8 @@ async function releaseUnverifiedPhone(phone: string, exceptUserId: number | null
   );
 }
 
+export const smsLoginEnabled = () => DEMO_MODE || Boolean((process.env.MSG91_AUTH_KEY || '').trim());
+
 function sanitizeUser(u: any) {
   if (!u) return null;
   const { password_hash: _ph, ...rest } = u;
@@ -116,7 +118,10 @@ authRouter.get(
       googleClientId: clientIds[0] || null,
       // Without an SMS provider, login codes are not delivered (only the reviewer number works),
       // so the app shows Google sign-in first.
-      smsEnabled: DEMO_MODE || Boolean((process.env.MSG91_AUTH_KEY || '').trim()),
+      smsEnabled: smsLoginEnabled(),
+      // Customers log in with Google only. A small extra sign-in link is shown while the store
+      // reviewer number is configured; remove REVIEW_TEST_PHONE after approval and it disappears.
+      reviewLogin: !!reviewLogin(),
     };
   }),
 );
@@ -135,6 +140,10 @@ authRouter.post(
     }
     const review = reviewLogin();
     const isReview = role === 'customer' && review?.phone === phone;
+    // Technicians still use codes (the office reads them out from the Message outbox until SMS is connected).
+    if (role === 'customer' && !isReview && !smsLoginEnabled()) {
+      throw bad('Login codes by SMS are not available. Please use "Continue with Google". If you do not see it, update the app.');
+    }
     const code = isReview ? review!.code : otp(6);
     await tx(async () => {
       await q(`UPDATE otp_codes SET used=true WHERE phone=$1 AND role=$2 AND NOT used`, [phone, role]);
@@ -278,6 +287,7 @@ authRouter.post(
   otpReqIpLimit,
   otpReqPhoneLimit,
   h(async (req) => {
+    if (!smsLoginEnabled()) throw bad('SMS codes are not available. Delete your account inside the app, or contact us.');
     const phone = normPhone(req.body.phone);
     const u = await one(`SELECT id FROM users WHERE role='customer' AND phone=$1 AND deleted_at IS NULL`, [phone]);
     if (!u) return { ok: true };

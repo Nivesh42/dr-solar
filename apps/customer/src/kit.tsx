@@ -1,7 +1,7 @@
 // Small UI kit + API/auth plumbing shared (by copy) between the customer and worker apps.
 import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
+  ActivityIndicator, Alert, Animated, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -561,6 +561,46 @@ export const Loading = () => (
 );
 
 export const Divider = () => <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />;
+
+/** Grey pulsing placeholder cards shown while a list loads, so the screen doesn't jump. */
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  const [pulse] = useState(() => new Animated.Value(0.45));
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(pulse, { toValue: 0.45, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const bar = (width: `${number}%`, height: number, marginTop = 0) => <View style={{ width, height, marginTop, borderRadius: 6, backgroundColor: C.line }} />;
+  return (
+    <Animated.View style={{ opacity: pulse }} accessibilityLabel="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={s.card}>
+          {bar('55%', 16)}
+          {bar('85%', 12, 12)}
+          {bar('40%', 12, 8)}
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
+/** Placeholder while loading, or a retry card if the first load failed. Nothing once data is there. */
+export function LoadState({ q, rows }: { q: { data: any; error: string | null; reload: () => void }; rows?: number }) {
+  if (q.data) return null;
+  if (!q.error) return <Skeleton rows={rows} />;
+  return (
+    <Card>
+      <T.p style={{ fontWeight: '600' }}>Couldn't load this</T.p>
+      <T.muted style={{ marginVertical: 6 }}>{q.error}</T.muted>
+      <Btn small kind="ghost" title="Try again" style={{ alignSelf: 'flex-start' }} onPress={q.reload} />
+    </Card>
+  );
+}
 
 /** Tab bar icon helper for the bottom navigation. */
 export const tabIcon =

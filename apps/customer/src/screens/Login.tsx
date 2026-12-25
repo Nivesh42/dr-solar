@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { api, useAuth, useBusy, Btn, Input, T, C, SafeTop, Row } from '../kit';
 import { Sun } from 'lucide-react-native';
 import { googleIdToken, googleSignInAvailable } from '../googleSignIn';
 
-type AuthCfg = { demoMode: boolean; googleEnabled: boolean; googleClientId: string | null; smsEnabled: boolean };
+type AuthCfg = { demoMode: boolean; googleEnabled: boolean; googleClientId: string | null; reviewLogin: boolean };
 
 export default function Login() {
   const { signIn } = useAuth();
@@ -12,20 +12,22 @@ export default function Login() {
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [demoOtp, setDemoOtp] = useState<string | null>(null);
-  const [authCfg, setAuthCfg] = useState<AuthCfg>({ demoMode: false, googleEnabled: false, googleClientId: null, smsEnabled: true });
+  const [authCfg, setAuthCfg] = useState<AuthCfg | null>(null);
+  const [cfgError, setCfgError] = useState('');
+  const [usePhone, setUsePhone] = useState(false); // demo logins and the app-store reviewer only
   const [google, setGoogle] = useState(false);
   const [gName, setGName] = useState('');
   const [gEmail, setGEmail] = useState('');
   const { busy, run } = useBusy();
 
-  useEffect(() => {
+  const loadCfg = useCallback(() => {
+    setCfgError('');
     api
       .get<any>('/auth/config')
-      .then((c) =>
-        setAuthCfg({ demoMode: !!c.demoMode, googleEnabled: !!c.googleEnabled, googleClientId: c.googleClientId || null, smsEnabled: c.smsEnabled !== false }),
-      )
-      .catch(() => {});
+      .then((c) => setAuthCfg({ demoMode: !!c.demoMode, googleEnabled: !!c.googleEnabled, googleClientId: c.googleClientId || null, reviewLogin: !!c.reviewLogin }))
+      .catch((e) => setCfgError(e.message));
   }, []);
+  useEffect(loadCfg, [loadCfg]);
 
   const requestOtp = () =>
     run(async () => {
@@ -45,25 +47,18 @@ export default function Login() {
       await signIn(r.token, r.user);
     });
 
-  // Real Google account picker in phone builds; a simple form stands in for it in the browser demo.
-  const canRealGoogle = googleSignInAvailable && !!authCfg.googleClientId;
-  const showGoogle = authCfg.googleEnabled && (canRealGoogle || authCfg.demoMode);
-  const googleFirst = showGoogle && !authCfg.smsEnabled;
+  // Customers log in with Google only. Phone builds open the real account picker; the browser demo uses a simple form.
+  const canRealGoogle = googleSignInAvailable && !!authCfg?.googleClientId;
+  const canGoogle = !!authCfg?.googleEnabled && (canRealGoogle || authCfg.demoMode);
   const onGooglePress = () => {
-    if (canRealGoogle) {
-      run(async () => {
-        const idToken = await googleIdToken(authCfg.googleClientId!);
-        if (!idToken) return; // picker closed
-        const r = await api.post('/auth/google', { idToken });
-        await signIn(r.token, r.user);
-      });
-    } else if (authCfg.demoMode) {
-      setGoogle(true);
-    } else {
-      Alert.alert('Google Sign-In', 'Please log in with your mobile number.');
-    }
+    if (!canRealGoogle) return setGoogle(true);
+    run(async () => {
+      const idToken = await googleIdToken(authCfg!.googleClientId!);
+      if (!idToken) return; // picker closed
+      const r = await api.post('/auth/google', { idToken });
+      await signIn(r.token, r.user);
+    });
   };
-  const googleButton = <Btn title="Continue with Google" kind={googleFirst ? 'primary' : 'ghost'} busy={busy && googleFirst} onPress={onGooglePress} />;
 
   return (
     <SafeTop bg={C.heroBg}>
@@ -77,16 +72,36 @@ export default function Login() {
             <Text style={{ color: C.heroMuted, fontSize: 15, marginTop: 6, lineHeight: 21, textAlign: 'center' }}>Solar panel cleaning, maintenance & AMC{'\n'}in Udaipur</Text>
           </View>
           <View style={{ backgroundColor: C.card, borderRadius: 14, padding: 20, borderWidth: 1, borderColor: C.heroLine }}>
-            {!sent ? (
+            {!authCfg ? (
+              cfgError ? (
+                <>
+                  <T.h2>Can't connect</T.h2>
+                  <T.muted style={{ marginBottom: 14 }}>{cfgError}</T.muted>
+                  <Btn title="Try again" onPress={loadCfg} />
+                </>
+              ) : (
+                <>
+                  <ActivityIndicator color={C.ink} />
+                  <T.muted style={{ textAlign: 'center', marginTop: 12 }}>Connecting to Dr Solar…</T.muted>
+                </>
+              )
+            ) : !usePhone ? (
               <>
-                {googleFirst && (
-                  <>
-                    <T.h2>Log in</T.h2>
-                    {googleButton}
-                    <Text style={{ textAlign: 'center', color: C.muted, marginVertical: 14 }}>or use your mobile number</Text>
-                  </>
+                <T.h2>Log in or sign up</T.h2>
+                {canGoogle ? (
+                  <Btn title="Continue with Google" busy={busy} onPress={onGooglePress} />
+                ) : (
+                  <T.muted>Google sign-in isn't available right now. Please update the app or call Dr Solar.</T.muted>
                 )}
-                {!googleFirst && <T.h2>Log in with your mobile</T.h2>}
+                {(authCfg.demoMode || authCfg.reviewLogin) && (
+                  <Pressable onPress={() => setUsePhone(true)} style={{ marginTop: 16 }} hitSlop={8}>
+                    <Text style={{ textAlign: 'center', color: C.muted, fontSize: 12.5 }}>{authCfg.demoMode ? 'Demo: use a mobile number' : 'App store reviewer sign-in'}</Text>
+                  </Pressable>
+                )}
+              </>
+            ) : !sent ? (
+              <>
+                <T.h2>Mobile number</T.h2>
                 <Row style={{ alignItems: 'flex-start' }}>
                   <View style={{ paddingVertical: 13, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line, borderRadius: 10, backgroundColor: C.subtle }}>
                     <Text style={{ fontSize: 16, color: C.ink }}>+91</Text>
@@ -95,23 +110,18 @@ export default function Login() {
                     <Input placeholder="10-digit mobile number" keyboardType="phone-pad" maxLength={10} value={phone} onChangeText={setPhone} />
                   </View>
                 </Row>
-                <Btn title="Get OTP" kind={googleFirst ? 'ghost' : 'brand'} busy={busy && !googleFirst} disabled={phone.length !== 10} onPress={requestOtp} />
-                {showGoogle && !googleFirst && (
-                  <>
-                    <Text style={{ textAlign: 'center', color: C.muted, marginVertical: 14 }}>or</Text>
-                    {googleButton}
-                  </>
-                )}
+                <Btn title="Get code" busy={busy} disabled={phone.length !== 10} onPress={requestOtp} />
+                <Btn title="Back" kind="ghost" style={{ marginTop: 8 }} onPress={() => setUsePhone(false)} />
               </>
             ) : (
               <>
-                <T.h2>Enter OTP</T.h2>
+                <T.h2>Enter code</T.h2>
                 <T.muted style={{ marginBottom: 12 }}>Sent to +91 {phone}</T.muted>
-                <Input placeholder="6-digit OTP" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }} autoFocus />
+                <Input placeholder="6-digit code" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }} autoFocus />
                 {demoOtp && (
                   <Pressable onPress={() => setCode(demoOtp)} style={{ backgroundColor: C.subtle, borderWidth: 1, borderColor: C.line, padding: 10, borderRadius: 10, marginBottom: 12 }}>
                     <Text style={{ color: C.text2, textAlign: 'center' }}>
-                      Demo mode – your OTP is <Text style={{ fontWeight: '700', color: C.ink }}>{demoOtp}</Text> (tap to fill)
+                      Demo mode – your code is <Text style={{ fontWeight: '700', color: C.ink }}>{demoOtp}</Text> (tap to fill)
                     </Text>
                   </Pressable>
                 )}
@@ -125,7 +135,7 @@ export default function Login() {
         </View>
       </KeyboardAvoidingView>
 
-      {authCfg.demoMode && (
+      {authCfg?.demoMode && (
         <Modal visible={google} transparent animationType="slide" onRequestClose={() => setGoogle(false)}>
           <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
             <View style={{ backgroundColor: C.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 40 }}>

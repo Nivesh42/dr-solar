@@ -81,6 +81,7 @@ export async function openDb() {
       max: Number(process.env.PG_POOL_MAX || 10),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      query_timeout: 30_000, // never let one stuck query hang a request forever
       ...(sslEnabled ? { ssl: { rejectUnauthorized: false } } : {}),
     });
     await pool.query('SELECT 1');
@@ -240,6 +241,11 @@ export const DEFAULT_SETTINGS: Record<string, any> = {
   // Opt-in sharing with a partner business. Empty partner_name = feature off (no prompts, no export).
   partner_name: '',
   partner_offer: 'battery storage, inverter upgrades and solar maintenance',
+  // Promotional space in the customer app (after payment, before rating). Empty name = off.
+  sponsor_name: 'Surya Deep Energy',
+  sponsor_text: 'Solar solutions for your home and business.',
+  sponsor_phone: '',
+  sponsor_url: '',
 };
 
 /** Advances booking_code_seq past any existing DSxxxx codes (e.g. from demo seeding). */

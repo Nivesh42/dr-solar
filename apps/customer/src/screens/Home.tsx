@@ -1,8 +1,8 @@
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Bell, CalendarClock, ChevronRight, HardHat, House, Plus, Sun } from 'lucide-react-native';
-import { formatDate, SLOT_LABEL } from '@shared';
-import { useAuth, useLoad, Screen, SafeTop, Card, Btn, T, Row, Pill, ServiceIcon, IconText, C } from '../kit';
+import { Bell, CalendarClock, ChevronRight, HardHat, House, MapPin, Plus, Sun } from 'lucide-react-native';
+import { formatDate, isMissed, SLOT_LABEL } from '@shared';
+import { useAuth, useLoad, Screen, SafeTop, Card, Btn, T, Row, Pill, ServiceIcon, IconText, LoadState, C } from '../kit';
 
 export default function Home() {
   const nav = useNavigation<any>();
@@ -46,6 +46,7 @@ export default function Home() {
           </Pressable>
         </View>
 
+        <LoadState q={bookings} rows={2} />
         {active.length > 0 && (
           <>
             <T.label style={{ marginBottom: 8 }}>Ongoing services</T.label>
@@ -62,6 +63,7 @@ export default function Home() {
                   {formatDate(b.date)} · {SLOT_LABEL(b.slot)} · {b.code}
                 </T.muted>
                 {b.worker_name && <IconText icon={HardHat}>{b.worker_name}</IconText>}
+                {isMissed(b) && <Text style={{ color: C.bad, fontWeight: '600', marginTop: 6 }}>Slot missed · tap to pick a new time</Text>}
               </Card>
             ))}
           </>
@@ -109,6 +111,7 @@ export default function Home() {
               </Row>
             </Row>
             <T.muted style={{ marginTop: 4 }}>{s.address}</T.muted>
+            {s.lat == null && <IconText icon={MapPin} style={{ marginTop: 6 }}>Tap to add the exact map location</IconText>}
             <View style={{ flexDirection: 'row', marginTop: 14, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12 }}>
               <Stat v={`${Number(s.system_kw)} kW`} l="System" />
               <Stat v={s.panel_count} l="Panels" />

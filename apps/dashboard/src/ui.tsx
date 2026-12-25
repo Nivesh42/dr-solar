@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, createContext, useContext, type ReactNode } from 'react';
-import { STATUS_LABELS, SLOT_LABEL, formatDate, type BookingStatus } from '@shared';
+import { isMissed, isOverdue, STATUS_LABELS, SLOT_LABEL, formatDate, type BookingStatus } from '@shared';
 import { api, setToken } from './api';
 import { Droplets, Search, ShieldCheck, Star, Sun, Trash2, Wrench, type LucideIcon } from 'lucide-react';
 
@@ -41,6 +41,10 @@ export const StatusPill = ({ s }: { s: string }) => (
     {STATUS_LABELS[s as BookingStatus] || s}
   </span>
 );
+
+/** Red warning when a booking's slot ended without a technician, or without the job being started. */
+export const SlotFlag = ({ b }: { b: any }) =>
+  isMissed(b) || isOverdue(b) ? <div className="small bad" style={{ fontWeight: 600 }}>{isMissed(b) ? 'Slot missed' : 'Not started in time'}</div> : null;
 
 /** Read-only star rating; low ratings (2 or less) in red. */
 export const Stars = ({ n }: { n?: number | null }) =>
@@ -91,7 +95,7 @@ export function Photos({ urls }: { urls: string[] }) {
     <>
       <div className="photos">
         {urls.map((u) => (
-          <img key={u} src={u} onClick={() => setBig(u)} />
+          <img key={u} loading="lazy" src={u} onClick={() => setBig(u)} />
         ))}
       </div>
       {big && (

@@ -9,7 +9,7 @@ export type DetectedImage = { ext: '.jpg' | '.png' | '.webp' | '.heic'; mime: st
 
 /**
  * Server-side safety net for photo size (the apps already shrink photos before upload):
- * longest side at most 1600 px, JPEG ~72% quality with mozjpeg, rotated upright, and all metadata
+ * longest side at most 1600 px, WebP at 74% quality (about a quarter smaller than JPEG), rotated upright, and all metadata
  * (including GPS location) removed. If the image can't be processed (e.g. HEIC, which sharp's
  * prebuilt binaries don't decode) the original is kept.
  */
@@ -19,9 +19,9 @@ export async function optimizeImage(buf: Buffer, detected: DetectedImage): Promi
     const out = await sharp(buf, { failOn: 'none' })
       .rotate()
       .resize({ width: MAX_PHOTO_SIDE, height: MAX_PHOTO_SIDE, fit: 'inside', withoutEnlargement: true })
-      .jpeg({ quality: 72, mozjpeg: true })
+      .webp({ quality: 74 })
       .toBuffer();
-    return { buf: out, detected: { ext: '.jpg', mime: 'image/jpeg' } };
+    return { buf: out, detected: { ext: '.webp', mime: 'image/webp' } };
   } catch {
     return { buf, detected };
   }
